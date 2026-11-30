@@ -1980,7 +1980,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       wave() { // a small, soft wave of light up the matrix, row by row from the bottom: something just clicked into place
         // it starts turquoise and bright at the bottom and fades out as it rises; its pace eases in and out, slowing as it nears the top
         const n = Math.round(Math.sqrt(els.length)), T = 620, io = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = n - 1 - j, f = r / Math.max(1, n - 1); this.hit(j * n + i, r === 0 ? 1 : 0.5 - 0.36 * f, { delay: Math.round(T * io(f)), dur: r === 0 ? 900 : 560 }); } } }; // the bottom row flashes full: as big and as turquoise as the trail behind the handle
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = n - 1 - j, f = r / Math.max(1, n - 1); this.hit(j * n + i, 0.08 + 0.62 * (1 - f) ** 1.3, { delay: Math.round(T * io(f)), dur: Math.round(820 - 300 * f) }); } } }; // biggest and most turquoise at the bottom (a little short of the trail's peak), smaller and fainter row by row as it rises
   }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
