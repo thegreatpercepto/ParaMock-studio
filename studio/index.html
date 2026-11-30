@@ -259,7 +259,7 @@
   /* stuck to the right-hand panel: a mini pad like the panel's own (a 103 px pad, 7 x 7 dots 15 px apart, the same
      card), its four slots stacked under it */
   .upanel.docked { width: 125px; } /* stuck to the panel: the mini pad */
-  .upanel.docked .uhandle { height: 22px; padding: 0 11px; } .upanel.docked .uhandle::before { left: 46px; } .upanel.docked .uhandle h2 { margin-top: 4px; }
+  .upanel.docked .uhandle { height: 22px; padding: 0 11px; } .upanel.docked .uhandle::before { left: 46px; } .upanel.docked .uhandle h2 { visibility: hidden; } /* mini: no title, just the grip (and the sound button) */
   .upanel.docked .xpad { width: 103px; height: 103px; margin: 0 0 4px; }
   .upanel.docked .xpad .uhint { padding: 0 8px; font-size: 11px; line-height: 14px; }
   .upanel.docked .uslots { grid-template-columns: 103px; gap: 8px; } .upanel.docked .uslots .uax { display: none; }
