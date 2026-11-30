@@ -277,7 +277,7 @@
   .ucsw { width: 14px; height: 14px; border-radius: 3px; background: var(--c, #fff); }
   .ucsw.off { background: var(--raise-2); }
   /* every slider's icon in the right-hand panel can be picked up: an open hand on hover */
-  :is(.sl.ic > svg, .padcol .fld > svg, .texsz > svg:first-child) { cursor: grab; }
+  :is(.sl.ic > svg, .padcol .fld > svg) { cursor: grab; }
   .ughost { position: fixed; z-index: 1100; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: grid; place-items: center; border-radius: 9px; background: var(--raise-2); color: var(--fg); box-shadow: 0 10px 24px -6px rgba(0,0,0,.6); pointer-events: none; }
   .ughost svg { width: 18px; height: 18px; }
   .ughost.out { opacity: .55; } /* off every slot: letting go here leaves the slot empty */
@@ -352,7 +352,6 @@
 
   .sl.ic { grid-template-columns: 18px 1fr 40px; } /* value column: fits the widest readout (+100) with its padding */ .sl.ic svg { color: var(--fg-2); }
 
-  .texsz { display: grid; grid-template-columns: 18px 1fr 18px; align-items: center; gap: 10px; height: 28px; margin-top: 14px; color: var(--fg-2); }
 
   /* format bar (top), backdrop row with colour wells, icon chips, accordion rhythm, the export action */
   .fmtpill.seg { position: absolute; z-index: 2; top: 10px; left: 10px; align-items: center; height: 28px; padding: 2px; gap: 2px; line-height: normal; background: rgba(10,10,11,.72); backdrop-filter: blur(8px); border-radius: 14px; }
@@ -678,11 +677,9 @@
           </div>
         </div>
       </dialog>
-      <div class="texsz" id="texSizeWrap" data-tip="Texture size: Big">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="6" height="6" rx="1"/><rect x="13" y="5" width="6" height="6" rx="1"/><rect x="5" y="13" width="6" height="6" rx="1"/><rect x="13" y="13" width="6" height="6" rx="1"/></svg>
-        <input type="range" id="texSize" min="0" max="2" step="1" value="2" aria-label="Texture size" aria-valuetext="Big">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
-      </div>
+      <div class="sub">Texture size</div>
+      <div class="chips" id="texSizeWrap" role="group" aria-label="Texture size"></div>
+      <input type="range" id="texSize" min="0" max="2" step="1" value="2" aria-label="Texture size" hidden>
       <div class="sub">Detail</div>
       <div class="chips" id="grain" role="group" aria-label="Grain style"></div>
       <div class="pads surfpads">

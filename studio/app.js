@@ -930,12 +930,20 @@ group('fmt', FORMATS, 'fmt', asChip, () => { // the frame slides first (CSS, mai
   fitFrame(); sizeLabels(); clearTimeout(fmtQ);
   fmtQ = setTimeout(() => { sizeAll(); rebuild({ obj: true, bg: true }); }, 400);
 });
-// texture size: a 3-step slider between a fine grid (small tiles) and one large tile; the step name lives in the tooltip
+// texture size: three steps, a fine grid (small tiles), medium, one large tile. Three buttons like Detail's grain styles;
+// they drive the (hidden) range the looks and resets still read and write
 const TEX_STEPS = ['small', 'medium', 'big'], TEX_NAMES = { small: 'Small', medium: 'Medium', big: 'Big' };
+const TEX_ICON = { small: '<rect x="5" y="5" width="3.5" height="3.5" rx=".6"/><rect x="10.25" y="5" width="3.5" height="3.5" rx=".6"/><rect x="15.5" y="5" width="3.5" height="3.5" rx=".6"/><rect x="5" y="10.25" width="3.5" height="3.5" rx=".6"/><rect x="10.25" y="10.25" width="3.5" height="3.5" rx=".6"/><rect x="15.5" y="10.25" width="3.5" height="3.5" rx=".6"/><rect x="5" y="15.5" width="3.5" height="3.5" rx=".6"/><rect x="10.25" y="15.5" width="3.5" height="3.5" rx=".6"/><rect x="15.5" y="15.5" width="3.5" height="3.5" rx=".6"/>',
+  medium: '<rect x="5" y="5" width="6" height="6" rx="1"/><rect x="13" y="5" width="6" height="6" rx="1"/><rect x="5" y="13" width="6" height="6" rx="1"/><rect x="13" y="13" width="6" height="6" rx="1"/>', big: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>' };
+function syncTexSize() { const el = $('texSize'), k = TEX_STEPS[+el.value] || state.texSize; el.setAttribute('aria-valuetext', TEX_NAMES[k]);
+  for (const b of $('texSizeWrap').children) b.setAttribute('aria-pressed', String(b.dataset.k === k)); }
 { const el = $('texSize'), wrap = $('texSizeWrap');
-  const sync = () => { const k = TEX_STEPS[+el.value]; wrap.dataset.tip = 'Texture size'; el.setAttribute('aria-valuetext', TEX_NAMES[k]); };
-  el.value = TEX_STEPS.indexOf(state.texSize); sync();
-  el.oninput = () => { state.texSize = TEX_STEPS[+el.value]; sync(); if ($('tip').classList.contains('on')) showTip(wrap); };
+  for (const k of TEX_STEPS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip ic'; b.dataset.k = k; b.dataset.tip = 'Texture size: ' + TEX_NAMES[k]; b.setAttribute('aria-label', 'Texture size: ' + TEX_NAMES[k]);
+    b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${TEX_ICON[k]}</svg>`;
+    b.onclick = () => { if (state.texSize === k) return; el.value = TEX_STEPS.indexOf(k); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    wrap.appendChild(b); }
+  el.value = TEX_STEPS.indexOf(state.texSize); syncTexSize();
+  el.oninput = () => { state.texSize = TEX_STEPS[+el.value]; syncTexSize(); };
   el.onchange = () => rebuild({ obj: true }); }
 group('quality', { s: 'S', m: 'M', l: 'L' }, 'quality', asChip, () => {});
 function sizeLabels() { requestAnimationFrame(drawMarks); // ruler numbers follow the export size // each size shows the pixels it will export in the current format
@@ -1549,7 +1557,7 @@ function applyState(s) {
   for (const b of $('wear').children) b.setAttribute('aria-pressed', String(!!state.debris[b.dataset.k])); $('w-amount').value = state.debris.amount;
   for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; }
   $('l-keep').checked = !!state.lens.keep; syncKeep(); display.uniforms.ov.value = ovs();
-  apEl.value = state.aperture; $('spotSize').value = state.spot; $('sceneSize').value = state.sceneSize ?? 100; paintRange($('sceneSize')); $('texSize').value = TEX_STEPS.indexOf(state.texSize);
+  apEl.value = state.aperture; $('spotSize').value = state.spot; $('sceneSize').value = state.sceneSize ?? 100; paintRange($('sceneSize')); $('texSize').value = TEX_STEPS.indexOf(state.texSize); syncTexSize();
   syncColor();
   state.fx = { ...FX_DEFAULT, ...(state.fx || {}) }; syncFx();
   prevLook = eff(); syncPanel(); syncAdjust(); syncMode(); sizeLabels(); readout(); syncCam();
@@ -1950,14 +1958,14 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // one channel per control: a value 0..1, how to set it while dragging, how to commit it on release, and its readout
   function chan(id) {
     const [kind, k] = id.split(':');
-    if (kind === 'r') { const r = $(k); if (!r) return null; const src = r.closest('.sl, .texsz');
+    if (kind === 'r') { const r = $(k); if (!r || r.hidden) return null; // a hidden range (texture size: three buttons) is not a slider const src = r.closest('.sl, .texsz');
       // pose and aperture commit through the live pipeline (their 'change' is a liveRelease); the rest rebuild on 'change'
       const live = k.startsWith('pose-') || k === 't-aperture';
       return { id, src, label: tipOf(r) || r.getAttribute('aria-label'), icon: () => src.querySelector('svg')?.outerHTML || '',
         get: () => (r.value - r.min) / (r.max - r.min || 1),
         set: (f) => { const v = +r.min + f * (r.max - r.min); if (Math.abs(v - r.value) < 1e-9) return; r.value = v; fire(r, 'input'); },
         commit: () => live ? 'live' : (fire(r, 'change'), ''),
-        text: () => { if (k === 'texSize') return r.getAttribute('aria-valuetext') || ''; const o = outOf(r); return o ? (o.tagName === 'INPUT' ? o.value : o.textContent) : ''; } }; }
+        text: () => { const o = outOf(r); return o ? (o.tagName === 'INPUT' ? o.value : o.textContent) : ''; } }; }
     if (kind === 'light') { const r = rng(k), inp = document.querySelector(`[data-in="${k}"]`); if (!r || !inp) return null; const flip = k === 'hard';
       return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
         get: () => flip ? 1 - frac(k) : frac(k),
@@ -1985,7 +1993,6 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const csw = el.closest('.csw'); if (csw) { const k = csw.querySelector('input')?.dataset.cin?.split(':')[0]; return k ? 'tint:' + k : null; }
     const svg = el.closest('svg'); if (!svg) return null; const host = svg.parentElement;
     if (host.matches('.sl.ic')) { const r = host.querySelector('input[type=range]'); return r?.id ? 'r:' + r.id : null; }
-    if (host.matches('.texsz')) return 'r:texSize';
     if (host.matches('.padcol .fld')) { const i = host.querySelector('input'); if (!i) return null;
       return i.dataset.in ? 'light:' + i.dataset.in : i.dataset.sin ? 'surf:' + i.dataset.sin : i.dataset.fin ? 'fx:' + i.dataset.fin : null; }
     return null;
