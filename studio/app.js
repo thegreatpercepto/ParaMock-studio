@@ -2115,7 +2115,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       f.type = 'lowpass'; f.frequency.value = 4200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
       f.connect(g).connect(actx.destination);
-      const b0 = 329.63 + q * 20, b1 = 246.94; // a musical drop, E4 to the B3 a fourth below (barely higher when quick): easy on the ear // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
+      const k = panel.classList.contains('docked') ? 1 : 0.8409; // the big card ticks a minor third lower than the mini pad
+      const b0 = (329.63 + q * 20) * k, b1 = 246.94 * k; // a musical drop, E4 to the B3 a fourth below (barely higher when quick): easy on the ear // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
       for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14], [6, 0.1]]) { const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; // + a high overtone (~2 kHz) on top, for a little sparkle
         o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
   }
@@ -2279,7 +2280,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     F.vx += (W * W * (F.tx - F.x) - 2 * W * F.vx) * dt; F.x += F.vx * dt; F.vy += (W * W * (F.ty - F.y) - 2 * W * F.vy) * dt; F.y += F.vy * dt;
     send(F.el, 'pointermove', F.x, F.y, F.src);
     const sx = Math.floor((F.el.clientWidth - 12) / 6) || 15, r = F.el.getBoundingClientRect(), cell = [Math.round((F.x - r.left) / sx), Math.round((F.y - r.top) / sx)];
-    if (F.cell && (cell[0] !== F.cell[0] || cell[1] !== F.cell[1])) tick(Math.hypot(F.vx, F.vy) / (3 * (F.el.clientWidth || 100))); F.cell = cell;
+    F.cell = cell; // the panel's small pads are silent: only the universal pad ticks
     F.raf = requestAnimationFrame(feelRoll);
   }
   document.addEventListener('pointerdown', (e) => {
@@ -2296,7 +2297,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   document.addEventListener('lostpointercapture', (e) => { const el = e.target.closest?.('aside .pad'); if (!el || fake.has(e) || !FEEL.relMoved || FEEL.relEl !== el) return;
     e.stopImmediatePropagation(); lockDrag(false); FEEL.relEl = null; heldRel?.t.cancel();
     heldRel = { el, t: afterLight(() => { heldRel = null; const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }) }; }, true);
-  const feelEnd = (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; cancelAnimationFrame(FEEL.raf); FEEL.raf = 0; const el = FEEL.el, tap = !FEEL.moved && e.type === 'pointerup'; FEEL.el = null; FEEL.relEl = el; FEEL.relMoved = !tap; if (!tap) tickTail(Math.hypot(FEEL.vx, FEEL.vy) / (3 * (el.clientWidth || 100)));
+  const feelEnd = (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; cancelAnimationFrame(FEEL.raf); FEEL.raf = 0; const el = FEEL.el, tap = !FEEL.moved && e.type === 'pointerup'; FEEL.el = null; FEEL.relEl = el; FEEL.relMoved = !tap;
     // let go after a drag: the handle stays where it is and the pad's own release commits it. A tap: the value goes to
     // the tapped point, as it always did (the pad takes it, then commits)
     if (tap) setTimeout(() => { send(el, 'pointerdown', FEEL.tx, FEEL.ty, FEEL.src); const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }, 0); };
