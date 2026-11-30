@@ -51,11 +51,12 @@ saturation and brightness in the Color panel.
 ### Universal pad
 
 A larger square pad floats over the render, as wide as the right-hand panel, with the same dot grid as the panel's pads
-(more dots, same spacing) and two slots under it: left-right and up-down. Drag it by its handle anywhere over the render;
+(more dots, same spacing) and four slots under it in two columns, X (left-right) and Y (up-down). Drag it by its handle anywhere over the render;
 near the right-hand panel it snaps against it (double-click the handle to send it back).
 Drag the icon of any slider in the panel (Position, Scene size, Grain, Gloss, Light, Camera) or a colour
-swatch into a slot, and the pad drives that value. The panel follows the pad and the pad follows the panel. Drag an icon
-from one slot to the other to swap them, or out of the pad to empty its slot. A colour in a slot moves along its hue. The
+swatch into a slot, and the pad drives that value. The panel follows the pad and the pad follows the panel. Two parameters in one
+column move together, each from where it was. Drag a slotted icon over another slot and the two trade places as you
+hold it (they settle only when you let go), or drag it out of the pad to empty its slot. A colour in a slot moves along its hue. The
 pad button in the top bar shows or hides the panel, and the slots are remembered in this browser.
 
 ### Looks

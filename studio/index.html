@@ -273,10 +273,16 @@
   .xpad.none i { display: none; } .xpad.none { cursor: default; }
   .xpad .uhint { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 44px; text-align: center; color: var(--fg-3); pointer-events: none; }
   .xpad:not(.none) .uhint { display: none; }
+  /* the slots: two columns, X (left-right) and Y (up-down), two slots each; compact like the panel pads' fields:
+     icon | value (the name is the tooltip). 129 + 8 + 129 = the card's 266 */
+  .uslots { display: grid; grid-template-columns: 129px 129px; gap: 8px; }
+  .uslots .uax { height: 12px; margin: 0 0 -2px 8px; font-size: 11px; line-height: 12px; font-weight: 500; color: var(--fg-3); }
+  .uslot.incoming .uic, .uslot.incoming .uval { opacity: .45; } /* what you hold, shown where it would land */
   .uslot { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--raise); color: var(--fg-2); transition: background-color var(--t-hover) var(--e-state); } /* the panel's fields: icon | name | value */
   .uslot .uic { width: 18px; height: 18px; display: grid; place-items: center; cursor: grab; touch-action: none; }
   .uslot .uic svg { width: 18px; height: 18px; color: var(--fg-2); }
   .uslot .unm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); padding-left: 4px; }
+  .uslot:not(.empty) { cursor: grab; } .uslot:not(.empty) .unm { padding: 0; }
   .uslot .uval { color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .uslot.empty .uic { cursor: default; }
   .uslot.empty .unm, .uslot.empty .uval { color: var(--fg-3); } /* an empty slot reads like a field's placeholder */
@@ -798,8 +804,13 @@
   <div class="uhandle" id="uHandle"><h2 data-tip="Drag to move">Universal pad</h2><button class="iconbtn usound" id="uSound" type="button" aria-pressed="true"></button></div>
   <div class="ucard">
     <div class="xpad none" id="uPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Universal pad: drag slider icons into the slots below"><i></i><span class="uhint">Drag a slider’s icon from the panel into a slot below</span></div>
-    <div class="uslot empty" data-axis="0" aria-label="Left-right slot"><span class="uic"></span><span class="unm">Drag a parameter here</span><span class="uval">Left – right</span></div>
-    <div class="uslot empty" data-axis="1" aria-label="Up-down slot"><span class="uic"></span><span class="unm">Drag a parameter here</span><span class="uval">Up – down</span></div>
+    <div class="uslots">
+      <span class="uax">X</span><span class="uax">Y</span>
+      <div class="uslot empty" data-slot="0"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+      <div class="uslot empty" data-slot="1"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+      <div class="uslot empty" data-slot="2"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+      <div class="uslot empty" data-slot="3"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+    </div>
   </div>
 </section>
 <div id="tip" role="tooltip" aria-hidden="true"></div>

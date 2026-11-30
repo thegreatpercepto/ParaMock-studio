@@ -2037,35 +2037,44 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       return i.dataset.in ? 'light:' + i.dataset.in : i.dataset.sin ? 'surf:' + i.dataset.sin : i.dataset.fin ? 'fx:' + i.dataset.fin : null; }
     return null;
   }
-  let ids = [null, null]; try { const v = JSON.parse(localStorage.getItem('upad:slots') || '[]'); if (Array.isArray(v)) ids = [0, 1].map((i) => (typeof v[i] === 'string' && chan(v[i]) ? v[i] : null)); } catch {}
+  // four slots, two columns: X (left-right) and Y (up-down), two slots in each. Slot i sits in column i % 2: 0 X, 1 Y,
+  // 2 X, 3 Y. The one handle drives every slot in a column: the first filled one exactly (the dot shows it), the other
+  // keeps its own value and moves by the same amount, so two parameters on one axis travel together.
+  const NS = 4, axOf = (i) => i % 2, AXN = ['X', 'Y'];
+  let ids = Array(NS).fill(null); try { const v = JSON.parse(localStorage.getItem('upad:slots') || '[]'); if (Array.isArray(v)) ids = ids.map((_, i) => (typeof v[i] === 'string' && chan(v[i]) ? v[i] : null)); } catch {}
+  for (let i = 0; i < NS; i++) if (ids[i] && ids.indexOf(ids[i]) !== i) ids[i] = null; // one control, one slot
   let C = ids.map((id) => id && chan(id));
   const save = () => { try { localStorage.setItem('upad:slots', JSON.stringify(ids)); } catch {} };
   const usable = (c) => !!c && !c.src?.closest('[hidden]'); // a slider hidden for this item stays in its slot, but the pad leaves it
-  let shown = ['', ''], dot = '';
-  function paintSlot(i, pop) {
-    const s = slots[i], c = C[i];
+  const prim = (ax) => [ax, ax + 2].map((i) => C[i]).find(usable) || null; // the slot the dot shows on this axis
+  let shown = Array(NS).fill(''), dot = '';
+  function paintSlot(i, pop, c = C[i]) {
+    const s = slots[i];
     s.classList.toggle('empty', !c); s.classList.toggle('idle', !!c && !usable(c));
     s.querySelector('.uic').innerHTML = c ? c.icon() : '';
-    s.querySelector('.unm').textContent = c ? c.label : 'Drag a parameter here';
-    s.querySelector('.uval').textContent = c ? c.text() : AX[i];
-    s.setAttribute('aria-label', (i ? 'Up-down' : 'Left-right') + ' slot: ' + (c ? c.label : 'empty'));
+    s.querySelector('.unm').textContent = c ? '' : 'Drag here';
+    s.querySelector('.uval').textContent = c ? c.text() : '';
+    s.setAttribute('aria-label', AXN[axOf(i)] + ' slot ' + (i < 2 ? 1 : 2) + ': ' + (c ? c.label : 'empty'));
+    if (c) s.dataset.tip = c.label; else delete s.dataset.tip;
     if (pop) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
     shown[i] = '';
   }
   function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
-    const sp = span(), f = C.map((c, i) => (usable(c) ? cl01(ball.on ? ball.x[i] : c.get()) : 0.5)); // while the ball moves it is drawn where it IS, unstepped
-    if (UP.classList.contains('none') !== (!C[0] && !C[1])) UP.classList.toggle('none');
+    const sp = span(), f = [0, 1].map((a) => { const p = prim(a); return p ? cl01(ball.on ? ball.x[a] : p.get()) : 0.5; }); // while the ball moves it is drawn where it IS, unstepped
+    if (UP.classList.contains('none') !== !C.some(Boolean)) UP.classList.toggle('none');
     const key = f.join(); if (key !== dot) { dot = key; const d = UP.querySelector("i"); d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
-    for (const i of [0, 1]) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
+    if (preview) return; // a swap is being previewed: the slots show the preview
+    for (let i = 0; i < NS; i++) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
       if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) { const w = slots[i].querySelector('.ucsw'), inp = w?.querySelector('input'); if (!w) slots[i].querySelector('.uic').innerHTML = c.icon(); else { w.style.setProperty('--c', state[c.swatch]); w.classList.toggle('off', offOf(c.swatch)); if (inp && document.activeElement !== inp) inp.value = state[c.swatch]; } } } } // updated in place: an open picker stays open
-    const vt = C.map((c, i) => (c ? `${c.label} ${c.text()}` : `${AX[i]} empty`)).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
+    const vt = C.map((c, i) => `${AXN[axOf(i)]} ${c ? c.label + ' ' + c.text() : 'empty'}`).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
   }
   const loop = () => { if (document.documentElement.classList.contains('upad')) paint(); requestAnimationFrame(loop); };
-  function place(i, id) { // put a control in slot i (null empties it); the same control never sits in both slots
-    const j = 1 - i; if (id && ids[j] === id) { ids[j] = ids[i]; C[j] = C[i]; paintSlot(j, !!ids[j]); }
+  let preview = null; // { from, to }: while an icon from a slot hovers another slot, the two show swapped
+  function place(i, id) { // put a control in slot i (null empties it); a control already in another slot leaves it
+    if (id) { const j = ids.indexOf(id); if (j >= 0 && j !== i) { ids[j] = null; C[j] = null; paintSlot(j); } }
     ids[i] = id; C[i] = id ? chan(id) : null; paintSlot(i, !!id); save(); dot = ''; paint();
   }
-  for (const i of [0, 1]) paintSlot(i);
+  for (let i = 0; i < NS; i++) paintSlot(i);
   grid(); new ResizeObserver(() => { grid(); dot = ''; }).observe(UP);
   requestAnimationFrame(loop);
 
@@ -2077,7 +2086,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // Letting go, the ball glides to where you left it and the exact render starts when it comes to rest.
   const W = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 15; // spring rate (1/s): 0 = no weight, instant
   const ball = { on: false, x: [0.5, 0.5], v: [0, 0], to: [0.5, 0.5], held: false, raf: 0, t: 0 };
-  const drive = (f) => { let live = false; for (const i of [0, 1]) if (usable(C[i])) { C[i].set(cl01(f[i])); live ||= !!C[i].live; } if (live) liveDrag(); paint(); };
+  const drive = (f) => { let live = false; for (let i = 0; i < NS; i++) { const c = C[i]; if (!usable(c)) continue; const a = axOf(i);
+      c.set(cl01(c === prim(a) ? f[a] : ball.base[i] + f[a] - ball.x0[a])); live ||= !!c.live; } if (live) liveDrag(); paint(); }; // the second slot on an axis moves by the same amount from where it was
   const commit = () => { let live = false; for (const c of C) if (usable(c)) live = c.commit() === 'live' || live; if (live) liveRelease(); };
   function roll(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - ball.t) / 1000)); ball.t = now;
@@ -2116,16 +2126,16 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   sBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a handle drag
   sBtn.onclick = () => { sound = !sound; try { localStorage.setItem('upad:sound', sound ? '1' : '0'); } catch {} syncSound(); if (sound) tick(0.3); }; syncSound();
   const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held; dotsGo();
-    if (!ball.on) { ball.on = true; ball.x = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5)); ball.v = [0, 0]; ball.last = null; cell = null; }
+    if (!ball.on) { ball.on = true; ball.x = [0, 1].map((a) => { const p = prim(a); return p ? cl01(p.get()) : 0.5; }); ball.x0 = [...ball.x]; ball.base = C.map((c) => (usable(c) ? c.get() : 0)); ball.v = [0, 0]; ball.last = null; cell = null; }
     if (!ball.raf) { ball.t = performance.now(); ball.raf = requestAnimationFrame(roll); } };
   const cap = (fn, id) => { try { UP[fn](id); } catch {} };
-  UP.onpointerdown = (e) => { if (e.button > 0 || !(usable(C[0]) || usable(C[1]))) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
+  UP.onpointerdown = (e) => { if (e.button > 0 || !C.some(usable)) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
     lockDrag(true); cap('setPointerCapture', e.pointerId); ball.down = [e.clientX, e.clientY]; ball.moved = false; aim(at(e), true); };
   UP.onpointermove = (e) => { if (!UP.hasPointerCapture(e.pointerId)) return; if (ball.down && Math.hypot(e.clientX - ball.down[0], e.clientY - ball.down[1]) > 3) ball.moved = true; aim(at(e), true); };
   UP.onpointerup = (e) => { if (UP.hasPointerCapture(e.pointerId)) cap('releasePointerCapture', e.pointerId); };
   UP.onlostpointercapture = () => { lockDrag(false); if (!ball.on) return; if (ball.moved) { tickTail(Math.hypot(ball.v[0], ball.v[1]) / 3); ball.to = [...ball.x]; ball.v = [0, 0]; } ball.held = false; }; // let go after a drag: the ball stops where it is (what you see is what you get); after a tap it glides to the tapped point; then it commits
   UP.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
-    const m = e.shiftKey ? 0.1 : 0.02, f = ball.on ? ball.to : C.map((c) => (usable(c) ? c.get() : 0.5)); aim([f[0] + d[0] * m, f[1] + d[1] * m], false); };
+    const m = e.shiftKey ? 0.1 : 0.02, f = ball.on ? ball.to : [0, 1].map((a) => prim(a)?.get() ?? 0.5); aim([f[0] + d[0] * m, f[1] + d[1] * m], false); };
 
   // drag an icon: from the right-hand panel into a slot, from one slot to the other (they swap), or out of a slot (it empties)
   let pick = null;
@@ -2136,7 +2146,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   document.addEventListener('pointerdown', (e) => {
     if (!document.documentElement.classList.contains('upad')) return;
-    const sl = e.target.closest?.('.uslot'); if (sl) { const i = +sl.dataset.axis; if (C[i] && e.target.closest('.uic')) start(e, ids[i], i, sl, C[i].icon()); return; }
+    const sl = e.target.closest?.('.uslot'); if (sl) { const i = +sl.dataset.slot; if (C[i] && !e.target.closest('input')) start(e, ids[i], i, sl, C[i].icon()); return; } // a filled slot picks up anywhere but its colour picker
     if (!e.target.closest?.('aside')) return;
     const t = e.target.closest('.csw') || e.target.closest('svg'); if (!t) return;
     const id = idOf(t); if (!id) return; const c = chan(id); if (!c) return;
@@ -2154,15 +2164,36 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     pick.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) scale(1.08)`;
     const s = slotAt(e.clientX, e.clientY); for (const o of slots) o.classList.toggle('over', o === s);
     pick.ghost.classList.toggle('out', !s && pick.from >= 0);
+    if (pick.from >= 0) { const to = s && s !== slots[pick.from] ? +s.dataset.slot : -1; if (to !== (preview?.to ?? -1)) showPreview(pick.from, to); }
   }, { passive: false });
+  // the swap preview: hovering a slot with an icon taken from another slot, the hovered slot's occupant slides over
+  // into the slot you took it from, and the hovered slot shows what you hold (dimmed: not yet placed). Move off and it
+  // slides back. Nothing changes until you let go.
+  function slide(el, fromRect) { const r = el.getBoundingClientRect(), dx = Math.round(fromRect.left - r.left), dy = Math.round(fromRect.top - r.top); if (!dx && !dy) return;
+    for (const k of el.children) { k.style.transition = 'none'; k.style.transform = `translate(${dx}px, ${dy}px)`; } void el.offsetWidth;
+    for (const k of el.children) { k.style.transition = 'transform var(--t-state) var(--e-state)'; k.style.transform = ''; } }
+  function showPreview(from, to) {
+    const old = preview; preview = to >= 0 ? { from, to } : null;
+    const rFrom = slots[from].getBoundingClientRect(), rTo = to >= 0 ? slots[to].getBoundingClientRect() : old ? slots[old.to].getBoundingClientRect() : null;
+    for (let k = 0; k < NS; k++) { paintSlot(k); slots[k].classList.remove('incoming'); }
+    if (old && !preview) { slots[from].classList.add('from'); if (C[old.to]) slide(slots[old.to], rFrom); return; } // back: the occupant slides home
+    if (!preview) { slots[from].classList.add('from'); return; }
+    if (old) { paintSlot(old.to); } // a different target: the previous one is back as it was
+    slots[from].classList.remove('from');
+    paintSlot(from, false, C[to]); if (C[to]) slide(slots[from], rTo); // the occupant moves over to where the icon came from
+    paintSlot(to, false, C[from]); slots[to].classList.add('incoming'); // and the held icon shows where it would land
+  }
   const end = (e, cancel) => {
     if (!pick || e.pointerId !== pick.pid) return; const p = pick; pick = null;
     if (!p.on) return; // a plain click: nothing was dragged
     const s = cancel ? null : slotAt(e.clientX, e.clientY);
     p.ghost.remove(); document.body.classList.remove('icondrag'); lockDrag(false); p.srcEl.classList.remove('srcdrag');
     for (const o of slots) o.classList.remove('over', 'from');
-    if (s) { const i = +s.dataset.axis; if (p.from >= 0 && p.from !== i) { const other = ids[i]; ids[p.from] = null; C[p.from] = null; place(i, p.id); if (other) place(p.from, other); else paintSlot(p.from); save(); } else if (p.from < 0) place(i, p.id); }
-    else if (p.from >= 0 && !cancel) place(p.from, null); // dragged out of its slot: the slot is empty again
+    const pv = preview; preview = null; for (const o of slots) o.classList.remove('incoming');
+    if (s) { const i = +s.dataset.slot; if (p.from >= 0 && p.from !== i) { const other = ids[i]; ids[i] = p.id; C[i] = chan(p.id); ids[p.from] = other; C[p.from] = other ? chan(other) : null; paintSlot(i, !pv); paintSlot(p.from); save(); dot = ''; paint(); } // the swap you saw is the swap you get
+      else if (p.from < 0) place(i, p.id); else for (let k = 0; k < NS; k++) paintSlot(k); }
+    else if (p.from >= 0 && !cancel) { for (let k = 0; k < NS; k++) paintSlot(k); place(p.from, null); } // dragged out of its slot: the slot is empty again
+    else for (let k = 0; k < NS; k++) paintSlot(k);
     // the click that follows a drag must not open the colour swatches or focus the slider
     const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 0); // only the click this release makes
   };
