@@ -5,9 +5,7 @@
 Photoreal product mockups in a 3D studio, in your browser. Put your design on a phone, a panel, a poster or packaging,
 set it on a plinth, table, niche or seamless backdrop, light it, frame it, and export a graded PNG.
 
-**Try it:** https://thegreatpercepto.github.io/paramock/ 
 
-<!-- A hero screenshot or short screen recording goes here: docs/hero.png -->
 
 ## What it does
 
