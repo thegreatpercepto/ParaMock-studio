@@ -25,6 +25,65 @@ set it on a plinth, table, niche or seamless backdrop, light it, frame it, and e
 
 <sub>Each image is a straight export from ParaMock with one of its built-in looks.</sub>
 
+## A closer look
+
+### Light pads
+
+The Light panel has two pads, each a grid of dots with one handle you drag on two axes at once. On the **light** pad,
+left to right turns the light around the object and up and down raises or lowers it. On the **quality** pad, left to
+right makes the light softer and up and down adds fill. The preview relights live while you drag, then refines when you
+let go. You can also type exact values under each pad. The same pads set grain and gloss in the Surface panel, and
+saturation and brightness in the Color panel.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/ui-light-left.jpg" alt="Light pad handle top left: light from the left, high"></td>
+    <td><img src="docs/screenshots/ui-light-right.jpg" alt="Light pad handle top right: light from the right, high"></td>
+    <td><img src="docs/screenshots/ui-light-low.jpg" alt="Light pad handle low in the middle: low raking light from the front"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>From the left, high</sub></td>
+    <td align="center"><sub>From the right, high</sub></td>
+    <td align="center"><sub>From the front, low: the surface relief shows</sub></td>
+  </tr>
+</table>
+
+### Looks
+
+<img src="docs/screenshots/ui-looks.jpg" alt="The Looks panel open beside the studio, with a grid of look thumbnails">
+
+44 built-in looks plus the two defaults, each a full setup: object finish, set, surface, light, camera, lens and format.
+One click loads a copy, so your edits never change the look itself. Save what you see as a new look with the + tile or
+⌘S / Ctrl+S, and it gets its own thumbnail.
+
+### Surface and Camera
+
+<table>
+  <tr>
+    <td valign="top"><img src="docs/screenshots/ui-surface.jpg" width="288" alt="The Surface panel: relief surfaces and photo materials, scale, and the grain and gloss pad"></td>
+    <td valign="top"><img src="docs/screenshots/ui-camera.jpg" width="288" alt="The Camera panel: lens choice, depth of field, focus, grain, vignette, aberration, diffusion and distortion"></td>
+  </tr>
+</table>
+
+**Surface:** pick a sculpted relief or a photo material, then set its scale, texture size and grain style, its grain
+and gloss on a pad, and how worn it looks (dust, scratches, smudges). Add your own surfaces from a photo with the + tile.
+
+**Camera:** lenses from 18 to 200 mm, depth of field with a focus point you pick in the scene, film grain (amount, size
+and roughness), vignette, colour fringing, diffusion and lens distortion.
+
+### Saved views
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/ui-views-saved.jpg" alt="Three saved views in the bar under the image"></td>
+    <td><img src="docs/screenshots/ui-views-back.jpg" alt="View 1 picked again: the camera returns to it"></td>
+  </tr>
+</table>
+
+The bar under the image holds the camera angle presets. Move the camera and a + appears next to them. One click saves
+the camera as it is (angle, turn, tilt, position and zoom) as a numbered view, up to nine. Click a view to go straight back to it. Views are saved
+with your setup and with each look.
+
 ## What it does
 
 - **Objects:** an iPhone, a 50 × 70 cm paper poster (stock, crumples, curls, folds), and a virtual screen panel for any flat design.
