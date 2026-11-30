@@ -246,13 +246,25 @@
   html:not(.upad) #upanel { display: none; }
   .upanel { position: fixed; z-index: 20; left: 0; top: 0; width: 288px; padding: 0 11px 11px; border-radius: 19px; background: #0b0b0c; box-shadow: 0 12px 32px -8px rgba(0,0,0,.6); visibility: hidden; } /* placed (whole pixels) by app.js, then shown */
   .upanel.placed { visibility: visible; }
-  /* snapped: the card sits in an 8 px surround of the panel's own grey that runs into the right-hand panel, so the two read as one (the second shadow carries the grey under the panel's edge: no rounded notch where they meet) */
-  .upanel.snapped { box-shadow: 0 0 0 8px var(--panel), 16px 0 0 8px var(--panel); }
+  /* snapped: the card sits in a notch of the panel's own grey (8 px round it) that grows out of the right-hand panel.
+     Where the notch meets the panel its corners curve OUTWARD (concave fillets, like a MacBook's notch); snapped to the
+     very top it grows out of the top bar the same way, and at the bottom it runs off the window's edge */
+  .upanel.snapped { box-shadow: none; }
+  .unotch { position: fixed; z-index: 19; left: 0; top: 0; display: none; background: var(--panel); border-radius: 27px 0 0 27px; pointer-events: none; }
+  .unotch.on { display: block; }
+  .unotch::before, .unotch::after { content: ""; position: absolute; right: 0; width: 12px; height: 12px; }
+  .unotch::before { bottom: 100%; background: radial-gradient(circle at 0 0, transparent 12px, var(--panel) 12.5px); }
+  .unotch::after { top: 100%; background: radial-gradient(circle at 0 100%, transparent 12px, var(--panel) 12.5px); }
+  .unotch.attop { border-top-left-radius: 0; } .unotch.attop::before { right: auto; left: -12px; bottom: auto; top: 0; background: radial-gradient(circle at 0 100%, transparent 12px, var(--panel) 12.5px); }
+  .unotch.atbottom { border-bottom-left-radius: 0; } .unotch.atbottom::after { display: none; }
+  html:not(.upad) .unotch { display: none !important; } html.boot .unotch { opacity: 0; }
+  .xpad canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   html.boot #upanel { opacity: 0; } html.boot.ready #upanel { opacity: 1; transition: opacity .175s var(--e-in) .225s; } /* fades in with the render */
   .uhandle { position: relative; display: flex; align-items: flex-start; height: 25px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
   .uhandle::before { content: ""; position: absolute; left: 128px; top: 6px; width: 32px; height: 4px; border-radius: 2px; background: var(--line-2); } /* the grip: centred on the 288 card */
   .uhandle h2 { margin: 5px 0 0; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--fg-3); letter-spacing: .01em; }
   .upanel.moving, .upanel.moving .uhandle { cursor: grabbing; }
+  .uhandle .usound { margin: 2px 0 0 auto; width: 22px; height: 22px; color: var(--fg-3); cursor: pointer; } .uhandle .usound svg { width: 16px; height: 16px; } .uhandle .usound:hover { color: var(--fg-2); } /* the pad's sound: quiet, in the handle */
   .ucard { display: grid; gap: 8px; }
   .xpad { position: relative; width: 238px; height: 238px; margin: 0 auto 17px; /* 17 + the 8 gap = 25 under the matrix, as at its sides (11 + 14) and top (the 25 px handle) */ background: transparent center / 100% 100% no-repeat; cursor: grab; touch-action: none; } /* 13 + 15 x 15: sixteen dots a side, 15 px apart, as on the panel's pads */
   .xpad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
@@ -780,8 +792,9 @@
    </div>
   </aside>
 </div>
+<div class="unotch" id="uNotch" aria-hidden="true"></div>
 <section class="upanel" id="upanel" aria-label="Universal pad">
-  <div class="uhandle" id="uHandle" data-tip="Drag to move"><h2>Universal pad</h2></div>
+  <div class="uhandle" id="uHandle"><h2 data-tip="Drag to move">Universal pad</h2><button class="iconbtn usound" id="uSound" type="button" aria-pressed="true"></button></div>
   <div class="ucard">
     <div class="xpad none" id="uPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Universal pad: drag slider icons into the slots below"><i></i><span class="uhint">Drag a slider’s icon from the panel into a slot below</span></div>
     <div class="uslot empty" data-axis="0" aria-label="Left-right slot"><span class="uic"></span><span class="unm">Drag a parameter here</span><span class="uval">Left – right</span></div>

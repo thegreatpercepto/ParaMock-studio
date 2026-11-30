@@ -1948,10 +1948,42 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
 {
   const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
   const STEP = 15, span = () => STEP * Math.floor((UP.clientWidth - 13) / STEP); // the panel pads' matrix: dots 15 px apart, as many as fit
-  function grid() { // the same 1 px accent dots as padGrid(), at the panel pads' spacing
-    const w = UP.clientWidth, n = Math.floor((w - 13) / STEP) + 1, c = []; if (!w || UP.dataset.grid === String(w)) return; UP.dataset.grid = w;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) c.push(`<circle cx="${PAD.lo + i * STEP}" cy="${PAD.lo + j * STEP}" r="0.5"/>`);
-    UP.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}' viewBox='0 0 ${w} ${w}' fill='${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()}'>${c.join('')}</svg>`)}")`; }
+  // the matrix: drawn on a canvas so each dot can live a little. Where the ball has just passed, dots flash a bright
+  // blue and fade (~0.2 s); near the moving ball they lean away a touch (at most 2 px), and settle back exactly onto
+  // their whole-pixel places when it rests. At rest it is the panel pads' matrix, dot for dot.
+  const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'); UP.prepend(cv);
+  const M = { n: 0, w: 0, dpr: 1, g: null, ox: null, oy: null, run: 0, t: 0, bx: null, by: null };
+  const ACC = [61, 139, 255], HOT = [205, 230, 255];
+  function grid() {
+    const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
+    if (w !== M.w || dpr !== M.dpr) { M.w = w; M.dpr = dpr; M.n = Math.floor((w - 13) / STEP) + 1; const N = M.n * M.n;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); M.g = new Float32Array(N); M.ox = new Float32Array(N); M.oy = new Float32Array(N); }
+    drawDots();
+  }
+  function drawDots() {
+    const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = 1 + g;
+      const x = PAD.lo + i * STEP + M.ox[k], y = PAD.lo + j * STEP + M.oy[k];
+      cx2.fillStyle = g > 0.004 ? `rgb(${ACC.map((c, q) => Math.round(c + (HOT[q] - c) * g)).join(',')})` : 'rgb(61,139,255)';
+      cx2.fillRect(x - s / 2, y - s / 2, s, s); }
+  }
+  function dotsTick(now) { // one frame of trail + repulsion; keeps itself running until everything has settled
+    const dt = Math.min(0.05, Math.max(0.001, (now - M.t) / 1000)); M.t = now; const { n } = M; if (!n) return (M.run = 0);
+    const sp = span(), on = ball.on, bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp;
+    const px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = on ? bx : null; M.by = on ? by : null;
+    const decay = Math.exp(-dt / 0.2), ease = 1 - Math.exp(-dt * 14); let busy = on;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
+      let g = M.g[k] * decay, tx = 0, ty = 0;
+      if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
+        const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
+        if (d < 9 && sl > 0.25) g = Math.max(g, 1 - d / 9);
+        const ex = x0 - bx, ey = y0 - by, e = Math.hypot(ex, ey); if (e > 0.01 && e < 34) { const f = 2 * (1 - e / 34) ** 2; tx = ex / e * f; ty = ey / e * f; } }
+      M.g[k] = g < 0.004 ? 0 : g; M.ox[k] += (tx - M.ox[k]) * ease; M.oy[k] += (ty - M.oy[k]) * ease;
+      if (Math.abs(M.ox[k]) < 0.02 && !tx) M.ox[k] = 0; if (Math.abs(M.oy[k]) < 0.02 && !ty) M.oy[k] = 0; // back exactly on the pixel
+      busy ||= M.g[k] > 0 || M.ox[k] !== 0 || M.oy[k] !== 0; }
+    drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
+  }
+  const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) { M.t = performance.now(); M.run = requestAnimationFrame(dotsTick); } };
   const fire = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
   const tipOf = (el) => (el?.closest('[data-tip]')?.dataset.tip || '').replace(/:.*$/, '');
   const LIGHT_U = { turn: '°', height: '°', hard: '%', fill: '%' };
@@ -2015,7 +2047,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
     const sp = span(), f = C.map((c, i) => (usable(c) ? cl01(ball.on ? ball.x[i] : c.get()) : 0.5)); // while the ball moves it is drawn where it IS, unstepped
     if (UP.classList.contains('none') !== (!C[0] && !C[1])) UP.classList.toggle('none');
-    const key = f.join(); if (key !== dot) { dot = key; const d = UP.firstElementChild; d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
+    const key = f.join(); if (key !== dot) { dot = key; const d = UP.querySelector("i"); d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
     for (const i of [0, 1]) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
       if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) { const w = slots[i].querySelector('.ucsw'), inp = w?.querySelector('input'); if (!w) slots[i].querySelector('.uic').innerHTML = c.icon(); else { w.style.setProperty('--c', state[c.swatch]); w.classList.toggle('off', offOf(c.swatch)); if (inp && document.activeElement !== inp) inp.value = state[c.swatch]; } } } } // updated in place: an open picker stays open
     const vt = C.map((c, i) => (c ? `${c.label} ${c.text()}` : `${AX[i]} empty`)).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
@@ -2046,11 +2078,31 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const rest = [0, 1].every((i) => Math.abs(ball.to[i] - ball.x[i]) < 0.0015 && Math.abs(ball.v[i]) < 0.02);
     if (rest) ball.x = [...ball.to];
     if (ball.x[0] !== ball.last?.[0] || ball.x[1] !== ball.last?.[1]) { ball.last = [...ball.x]; drive(ball.x); } // a still ball costs nothing
+    ticker();
     if (rest && !ball.held) { ball.on = false; ball.raf = 0; dot = ''; paint(); commit(); return; } // at rest and let go: the exact render
     ball.raf = requestAnimationFrame(roll);
   }
-  const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held;
-    if (!ball.on) { ball.on = true; ball.x = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5)); ball.v = [0, 0]; ball.last = null; }
+  // the ticker: a soft, warm tick each time the ball crosses a row or column of the matrix (every 15 px), so it ticks
+  // faster as you move faster and stops when the ball rests -- the time picker's detent, quieter and lower. Made with
+  // Web Audio on the spot (nothing to load); the speaker in the handle turns it off, remembered.
+  let actx = null, lastTick = 0, cell = null, sound = true; try { sound = localStorage.getItem('upad:sound') !== '0'; } catch {}
+  function tick(speed) {
+    if (!sound) return; const now = performance.now(); if (now - lastTick < 28) return; lastTick = now; // at most ~35 a second
+    try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
+      const t = actx.currentTime, o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(880 + Math.min(1, speed) * 220, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.03); // a little higher when quick
+      f.type = 'lowpass'; f.frequency.value = 1800; // warm: no click on top
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.05); } catch {}
+  }
+  function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
+    if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
+  const sBtn = $('uSound'), syncSound = () => { sBtn.setAttribute('aria-pressed', String(sound)); sBtn.dataset.tip = sound ? 'Sound on' : 'Sound off'; sBtn.setAttribute('aria-label', sound ? 'Turn the pad sound off' : 'Turn the pad sound on');
+    sBtn.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 3.5v-11L7 10z"/>${sound ? '<path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7.5a6.5 6.5 0 0 1 0 9"/>' : '<path d="M15.5 10l4 4M19.5 10l-4 4"/>'}</svg>`; };
+  sBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a handle drag
+  sBtn.onclick = () => { sound = !sound; try { localStorage.setItem('upad:sound', sound ? '1' : '0'); } catch {} syncSound(); if (sound) tick(0.3); }; syncSound();
+  const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held; dotsGo();
+    if (!ball.on) { ball.on = true; ball.x = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5)); ball.v = [0, 0]; ball.last = null; cell = null; }
     if (!ball.raf) { ball.t = performance.now(); ball.raf = requestAnimationFrame(roll); } };
   const cap = (fn, id) => { try { UP[fn](id); } catch {} };
   UP.onpointerdown = (e) => { if (e.button > 0 || !(usable(C[0]) || usable(C[1]))) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
@@ -2112,11 +2164,15 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   let pos = { snapX: true, snapY: true, x: 0, y: 0 }; try { Object.assign(pos, JSON.parse(localStorage.getItem('upad:pos') || '{}')); } catch {}
   function bounds() { const m = document.querySelector('main').getBoundingClientRect(), a = aside.getBoundingClientRect();
     return { l: Math.round(m.left) + GAP, t: Math.round(m.top) + GAP, r: Math.round(a.left) - GAP, b: Math.round(m.bottom) - GAP, sx: Math.round(a.left) - GAP - panel.offsetWidth, sy: Math.round(a.top) + GAP }; }
-  function put(x, y, snap) { const B = bounds(), w = panel.offsetWidth, h = panel.offsetHeight;
-    if (snap) { pos.snapX = Math.abs(x - B.sx) <= MAG; pos.snapY = Math.abs(y - B.sy) <= MAG; }
-    if (pos.snapX) x = B.sx; if (pos.snapY) y = B.sy;
-    x = Math.round(Math.min(Math.max(x, B.l), B.r - w)); y = Math.round(Math.min(Math.max(y, B.t), Math.max(B.t, B.b - h)));
-    pos.x = x; pos.y = y; panel.style.transform = `translate(${x}px, ${y}px)`; panel.classList.add('placed'); panel.classList.toggle('snapped', pos.snapX && x === B.sx); }
+  const notch = $('uNotch');
+  function put(x, y, snap) { const B = bounds(), w = panel.offsetWidth, h = panel.offsetHeight, by = B.b - h; // by: resting on the bottom
+    if (snap) { pos.snapX = Math.abs(x - B.sx) <= MAG; pos.snapY = Math.abs(y - B.sy) <= MAG ? true : Math.abs(y - by) <= MAG ? 'bottom' : false; }
+    if (pos.snapX) x = B.sx; if (pos.snapY === true) y = B.sy; else if (pos.snapY === 'bottom') y = by;
+    x = Math.round(Math.min(Math.max(x, B.l), B.r - w)); y = Math.round(Math.min(Math.max(y, B.t), Math.max(B.t, by)));
+    pos.x = x; pos.y = y; panel.style.transform = `translate(${x}px, ${y}px)`; panel.classList.add('placed');
+    const on = !!pos.snapX && x === B.sx; panel.classList.toggle('snapped', on); notch.classList.toggle('on', on);
+    if (on) { const top = y - GAP, bot = y + h + GAP; Object.assign(notch.style, { transform: `translate(${x - GAP}px, ${top}px)`, width: w + 2 * GAP + 'px', height: bot - top + 'px' });
+      notch.classList.toggle('attop', top <= B.t - GAP); notch.classList.toggle('atbottom', bot >= B.b + GAP); } }
   const place0 = () => requestAnimationFrame(() => put(pos.x, pos.y, false));
   addEventListener('resize', place0); new ResizeObserver(place0).observe(document.querySelector('main')); place0();
   { let g = null;
