@@ -1952,16 +1952,15 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // blue and grow, the nearest the most, then fade (~0.3 s). At rest it is the panel pads' matrix, dot for dot, on whole pixels.
   const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'); UP.prepend(cv);
   const M = { n: 0, w: 0, dpr: 1, g: null, run: 0, t: 0, bx: null, by: null };
-  const ACC = [61, 139, 255], HOT = [205, 230, 255];
+  const ACC = [61, 139, 255], HOT = [228, 242, 255]; // hot: a neon, almost white blue
   // the streak's profile across the ball's path (d = px from it): a narrow bright core, then wide, low shoulders, so
   // the dots right on the path shine and the ones beside it only glow (never near the core's brightness)
   const FADE = 0.32; // s: how long a lit dot takes to fall to a third -- exponential, so it eases out
-  const streak = (d) => 0.9 * Math.exp(-((d / 9) ** 2)) + 0.28 * Math.max(0, 1 - d / 64) ** 2;
-  function litDot(c, x, y, g) { // a lit dot, round like the resting ones and on the same centre: its core brightens; a
-    // faint ring round it makes it read a hair bigger
-    const col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(',');
-    if (g > 0.35) { c.fillStyle = `rgba(${col},${(0.35 * (g - 0.35) / 0.65).toFixed(3)})`; c.beginPath(); c.arc(x, y, 1.5, 0, 2 * Math.PI); c.fill(); }
-    c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(x, y, 0.5, 0, 2 * Math.PI); c.fill(); }
+  const streak = (d) => Math.max(0, 1 - d / 22) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
+  function litDot(c, x, y, g) { // a lit dot, round and on its resting centre: the nearest grow to 5 px, the next to 3 px,
+    // the brightest a neon, almost white blue
+    const col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(','), r = g > 0.6 ? 2.5 : g > 0.3 ? 1.5 : 0.5;
+    c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
     if (w !== M.w || dpr !== M.dpr) { M.w = w; M.dpr = dpr; M.n = Math.floor((w - 13) / STEP) + 1; const N = M.n * M.n;
@@ -1986,7 +1985,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       let g = M.g[k] * decay;
       if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
         const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
-        if (d < 64 && sl > 0.25) g = Math.max(g, streak(d)); } // a wide streak: full only on the path, its sides never near that
+        if (d < 22 && sl > 0.25) g = Math.max(g, streak(d)); } // a wide streak: full only on the path, its sides never near that
       M.g[k] = g < 0.004 ? 0 : g;
       busy ||= M.g[k] > 0; }
     drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
@@ -2245,7 +2244,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = L.px ?? bx, py = L.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; L.px = on ? bx : null; L.py = on ? by : null;
     const c = L.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); let busy = on;
     for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const k = j * 7 + i, x0 = PAD.lo + i * sx, y0 = PAD.lo + j * sy; let g = L.g[k] * decay;
-      if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 64) g = Math.max(g, streak(d)); }
+      if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 22) g = Math.max(g, streak(d)); }
       L.g[k] = g < 0.004 ? 0 : g; if (!L.g[k]) continue; busy = true; litDot(c, x0, y0, g); }
     L.run = busy ? requestAnimationFrame((t) => litTick(el, t)) : 0;
   }
