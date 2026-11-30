@@ -100,17 +100,17 @@ function artWhite(lin, mask, n, A) { // the design's white point: its brightest 
   return v[lo] + (v[hi] - v[lo]) * (p - lo);
 }
 
-// Camera > Infrared filter, on linear RGB (same maths as the preview's irMix() and grade.py ir_mix())
-function irMix(lin, n, k) { if (!(k > 0)) return lin; const out = new Float32Array(lin.length);
-  for (let i = 0; i < n; i++) { const r = lin[i * 3], g = lin[i * 3 + 1], b = lin[i * 3 + 2], Y = Math.max(0, 0.72 * r + 0.38 * g - 0.10 * b), Yc = 0.2126 * b + 0.7152 * g + 0.0722 * r;
-    const ic = [Math.max(0, Y * 1.06 + 0.35 * (b - Yc)), Math.max(0, Y + 0.35 * (g - Yc)), Math.max(0, Y * 0.93 + 0.35 * (r - Yc))];
-    out[i * 3] = r * (1 - k) + ic[0] * k; out[i * 3 + 1] = g * (1 - k) + ic[1] * k; out[i * 3 + 2] = b * (1 - k) + ic[2] * k; }
+// Camera > Infrared filter, on linear RGB: the ZWB3 filter on a full-spectrum camera, as G.ir_zwb3's 3x3 matrices
+// (built from the spectra by pipeline/zwb3.py): 'scene' for reflected light, 'screen' for the design's emitted light
+function irMix(lin, n, k, M) { if (!(k > 0) || !M) return lin; const out = new Float32Array(lin.length);
+  for (let i = 0; i < n; i++) { const r = lin[i * 3], g = lin[i * 3 + 1], b = lin[i * 3 + 2];
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = lin[i * 3 + c] * (1 - k) + (M[c][0] * r + M[c][1] * g + M[c][2] * b) * k; }
   return out; }
 function finish(lin, w, h, G, o, S0) { // linear RGB (w*h*3) -> graded display RGB (float, 0..1 before quantising)
   const n = w * h, A = G.art, S = G.shoulder, span = G.white_ceil - S, BF = G.black_floor, sat = o.sat ?? G.saturation;
   const shoulder = (y) => (y > S ? S + span * (1 - Math.exp(-(y - S) / span)) : y);
   const d = new Float32Array(n * 3);
-  const linH = irMix(lin, n, o.ir || 0); // the house grade sees the infrared image; the design (below) keeps its own colours
+  const linH = irMix(lin, n, o.ir || 0, G.ir_zwb3?.scene), linA = irMix(lin, n, o.ir || 0, G.ir_zwb3?.screen); // the house grade sees the infrared image; the design (below) keeps its own colours
   for (let i = 0; i < n * 3; i++) d[i] = srgb(linH[i] * G.exposure);
   { // bloom: the bright part of the image, blurred, added back faintly
     const th = G.bloom_threshold, hi = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
@@ -137,7 +137,7 @@ function finish(lin, w, h, G, o, S0) { // linear RGB (w*h*3) -> graded display R
       gm = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const m = clamp01(o.mask[i] / 0.55); gm[i] = (1 - m) + m * A.grain; if (m === 0) continue;
-        const a = [srgb(lin[i * 3] * kk), srgb(lin[i * 3 + 1] * kk), srgb(lin[i * 3 + 2] * kk)], pk = Math.max(...a), mnn = Math.min(...a);
+        const a = [srgb(linA[i * 3] * kk), srgb(linA[i * 3 + 1] * kk), srgb(linA[i * 3 + 2] * kk)] /* the design as the camera sees it (through a filter: its own light, same exposure) */, pk = Math.max(...a), mnn = Math.min(...a);
         const soft = s + (1 - s) * Math.min(1, (1 - Math.exp(-Math.max(pk - s, 0) / (1 - s) * K)) / eK);
         const w1 = smooth((mnn - 0.72) / (0.97 - 0.72)), w2 = smooth((mnn - 0.98) / (1.06 - 0.98));
         let q = a.map((v) => { const hp = pk > s ? v * soft / Math.max(pk, 1e-5) : v, pc = v > s ? s + (1 - s) * Math.min(1, (1 - Math.exp(-(v - s) / (1 - s) * K)) / eK) : v; return hp * (1 - w1) + pc * w1; });

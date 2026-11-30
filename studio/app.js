@@ -181,15 +181,16 @@ let PW, PH, objAcc, bgAcc, maskAcc, objS = null, bgS = null, gainDone = false;
 const ovs = () => (state.lens?.dist > 0 ? 1 + state.lens.dist * (1 + 0.006 * (state.lens.ca || 0)) + 0.01 : 1); // barrel reaches out to (1 + k) of the frame: render exactly that far; pincushion samples inward
 const display = new THREE.ShaderMaterial({
   uniforms: { obj: { value: null }, bg: { value: null }, mask: { value: null }, nObj: { value: 1 }, nBg: { value: 1 }, nMask: { value: 1 }, gain: { value: 1 }, mode: { value: 0 }, sat: { value: style.grade.saturation }, seed: { value: 0 },
-    grainK: { value: 1 }, gsize: { value: GRAIN_S0 }, grough: { value: 0 }, grainTex: { value: grainTexture() }, hist: { value: null }, gw: { value: 0 }, ov: { value: 1 }, keep: { value: 0 }, kbox: { value: new THREE.Vector4() }, dist: { value: 0 }, ca: { value: 0 }, vig: { value: 0 }, ir: { value: 0 }, asp: { value: 4 / 3 } },
+    grainK: { value: 1 }, gsize: { value: GRAIN_S0 }, grough: { value: 0 }, grainTex: { value: grainTexture() }, hist: { value: null }, gw: { value: 0 }, ov: { value: 1 }, keep: { value: 0 }, kbox: { value: new THREE.Vector4() }, dist: { value: 0 }, ca: { value: 0 }, vig: { value: 0 }, ir: { value: 0 }, irS: { value: new THREE.Matrix3().set(...(style.grade.ir_zwb3?.scene || [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).flat()) }, irE: { value: new THREE.Matrix3().set(...(style.grade.ir_zwb3?.screen || [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).flat()) }, asp: { value: 4 / 3 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `${GRADE_GLSL}
     uniform sampler2D obj, bg, mask, hist; uniform float gw; uniform vec4 kbox; uniform float keep, nObj, nBg, nMask, gain, sat, seed, dist, ca, vig, asp, ov; uniform int mode; varying vec2 vUv;
-    // infrared filter (Camera): the scene as an IR-pass filter sees it -- brightness taken mostly from the red end (reds and
-    // warm tones go pale, blues go dark), with a little of the classic false colour (red and blue swapped). Same maths as
-    // develop.js / develop.py irMix(), on the linear image before the grade
-    vec3 irMix(vec3 c, float k) { if (k <= 0.) return c; float Y = max(0., .72 * c.r + .38 * c.g - .10 * c.b), Yc = .2126 * c.b + .7152 * c.g + .0722 * c.r;
-      vec3 ic = max(vec3(0.), Y * vec3(1.06, 1., .93) + .35 * (vec3(c.b, c.g, c.r) - Yc)); return mix(c, ic, k); }
+    // infrared filter (Camera): a ZWB3 (Schott UG5-type) filter on a full-spectrum camera. Built from the spectra
+    // (pipeline/zwb3.py: 5500 K light x reflectance rebuilt from RGB and extended into UV / IR x the UG5 transmission x
+    // a bare-silicon Bayer sensor), white-balanced on grey; irS for reflected light, irE for the screen's own light
+    // (it has no infrared, so through this filter it goes dark). Same maths as develop.js / grade.py
+    uniform mat3 irS, irE;
+    vec3 irMix(vec3 c, float k, mat3 M) { return k <= 0. ? c : mix(c, max(M * c, 0.), k); }
     uniform float ir;
     // lens (same maths as pipeline/develop.py lens()): radial distortion, lateral CA per channel, vignette
     const float KEEP_FALL = 0.4; // ease-in distance, in frame heights (wide enough that the warp never folds)
@@ -217,12 +218,12 @@ const display = new THREE.ShaderMaterial({
       if (mode == 1) { // no backdrop: grade the cutout, show it over a checkerboard
         vec2 c = floor(gl_FragCoord.xy / 16.); float ck = mod(c.x + c.y, 2.) < 1. ? 0.20 : 0.26;
         vec3 u = o.a > 1e-4 ? o.rgb / o.a : vec3(0.);
-        vec3 g = mix(houseGrade(irMix(u, ir), gq, sat, seed), artGrade(u, gq, gain, seed), m); // the design keeps its own colours under the IR filter
+        vec3 g = mix(houseGrade(irMix(u, ir, irS), gq, sat, seed), artGrade(irMix(u, ir, irE), gq, gain, seed), m);
         return vec4(mix(vec3(ck), g, clamp(o.a, 0., 1.)), 1.);
       } else {
         vec3 b = lensTex(bg).rgb / max(nBg, 1.) * vg;
         vec3 c = o.rgb + b * (1. - clamp(o.a, 0., 1.));
-        return vec4(mix(houseGrade(irMix(c, ir), gq, sat, seed), artGrade(c, gq, gain, seed), m), 1.);
+        return vec4(mix(houseGrade(irMix(c, ir, irS), gq, sat, seed), artGrade(irMix(c, ir, irE), gq, gain, seed), m), 1.);
       }
     }`,
   depthTest: false, depthWrite: false,
@@ -560,9 +561,9 @@ const plateOn = () => !noBackdrop() && backdropShows(state.scene, state.shot, st
 // lacquer, plastic, paint, gloss paper, a wet or coated surface -- so colours underneath read deeper and the phone's
 // cover glass stops mirroring the room; metal reflections are not polarized and stay as they are, and nothing that
 // emits light (the design on the screen) changes. Done on the materials (their specular and clear-coat layers), so the
-// preview and the export agree. At full strength it keeps ~15% of the glare, as a real filter does at its best angle.
+// preview and the export agree. At full strength ~3% of the glare is left, the best a good filter does at its best angle.
 const polBase = new WeakMap();
-function polarize(s) { if (!s?.scene) return s; const f = 1 - 0.85 * (+state.lens?.pol || 0), seen = new Set();
+function polarize(s) { if (!s?.scene) return s; const f = 1 - 0.97 * (+state.lens?.pol || 0), seen = new Set(); // full strength: ~3% of the glare left
   s.scene.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) { if (!mt || seen.has(mt) || !('metalness' in mt) || mt.userData?.art) continue; seen.add(mt);
     let b = polBase.get(mt); if (!b) { b = { si: mt.specularIntensity, cc: mt.clearcoat, sh: mt.sheen }; polBase.set(mt, b); }
     const k = mt.metalness >= 0.5 ? 1 : f; // metals keep their reflections

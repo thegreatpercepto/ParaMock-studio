@@ -19,8 +19,9 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
   icon over another slot shows the swap before you let go.
 - Camera: a polarizer with a strength slider. It removes the glare non-metals reflect (glass, lacquer, plastic, paint,
   gloss paper); metal reflections and the screen's design are unaffected. Preview and export match.
-- Camera: an infrared filter with a strength slider: the IR-film look (warm tones pale, blues dark, a touch of false
-  colour), in the preview, the web export and the Mac app's export alike; the screen's design is unaffected.
+- Camera: an infrared filter with a strength slider: a ZWB3 (Schott UG5-type) filter on a full-spectrum camera,
+  computed from the glass's transmission table (pipeline/zwb3.py -> house_style.json grade.ir_zwb3), in the preview,
+  the web export and the Mac app's export alike. The screen, which emits no infrared, shows only the filter's blue leak.
 - Texture size (Surface) is three buttons, Small, Medium and Big, like Detail's grain styles, instead of a three-step slider.
 - Light: the angle goes all the way round (−180° to 180°) and the height from 5° to 88°. The projector spots of the Pedestal
   set and of the Spot backdrop on walled sets now follow the angle and height too, so their shadows on the wall move

@@ -109,14 +109,14 @@ def _split_tone(rgb, saturation=None):
                                                          # surface its warm-green cast would mix toward grey
 
 
-def _art(linear_rgb, mask, peak=1.0):
+def _art(linear_rgb, mask, peak=1.0, seen=None):
     """The design where it is visible: auto white point from its brightest pixels, a soft
     shoulder that reaches 1.0, blacks lifted just off black, colour kept, no split tone."""
     m = mask > 0.85  # white point from the design alone (0.6 = a reflection over it)
     lum = linear_rgb.max(-1)  # brightest channel: nothing may clip
     wp = np.percentile(lum[m], ART["white_percentile"]) if m.sum() > 64 else 1.0
     k = float(np.clip(peak / max(wp, 1e-5), 1 / ART["max_gain"], ART["max_gain"]))
-    a = _srgb_encode(linear_rgb * k)
+    a = _srgb_encode((linear_rgb if seen is None else seen) * k)  # seen: the design through a filter (same exposure)
     s, K = ART["shoulder"], 2.0
     # shoulder. Colours: on the brightest channel, one scale for all three (hue holds). Near-white highlights (glare,
     # lens fringes): per channel, so an over-bright channel clips to white instead of tinting it (same as the preview)
@@ -159,15 +159,17 @@ def grain_field(h, w, seed, size=None, rough=0.0):
     return out
 
 
-def ir_mix(c, k):
-    """Camera > Infrared filter, on linear RGB: brightness taken mostly from the red end (reds and warm tones go pale,
-    blues dark) with a little of the classic false colour (red and blue swapped). Same maths as the preview's irMix()."""
-    if not k:
+IRZ = _G.get("ir_zwb3")  # Camera > Infrared: the ZWB3 filter on a full-spectrum camera, as 3x3 matrices (pipeline/zwb3.py)
+
+
+def ir_mix(c, k, which="scene"):
+    """Camera > Infrared filter on linear RGB: the camera's view through a ZWB3 (UG5-type) filter, from the spectra
+    (pipeline/zwb3.py), mixed in by k. 'scene' for reflected light, 'screen' for the design's own emitted light (it
+    has no infrared: it goes dark). Same maths as the preview's irMix()."""
+    if not k or not IRZ:
         return c
-    Y = np.maximum(0, .72 * c[..., 0] + .38 * c[..., 1] - .10 * c[..., 2])[..., None]
-    Yc = (.2126 * c[..., 2] + .7152 * c[..., 1] + .0722 * c[..., 0])[..., None]
-    ic = np.maximum(0, Y * np.array([1.06, 1.0, .93], np.float32) + .35 * (c[..., ::-1] - Yc))
-    return c * (1 - k) + ic * k
+    M = np.array(IRZ[which], np.float32)
+    return c * (1 - k) + (c @ M.T) * k
 
 
 def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0, ir=0.0):
@@ -189,7 +191,7 @@ def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=N
     gmask = 1.0
     if art_mask is not None and art_mask.max() > 0.5:
         m = np.clip(art_mask / 0.55, 0, 1)[..., None]  # 0.6 (reflection) grades as design too
-        disp = disp * (1 - m) + _art(linear_rgb, art_mask, art_peak) * m
+        disp = disp * (1 - m) + _art(linear_rgb, art_mask, art_peak, ir_mix(linear_rgb, ir, "screen") if ir else None) * m
         gmask = (1 - m[..., 0]) + m[..., 0] * ART["grain"]
 
     if grain > 0:

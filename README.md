@@ -84,8 +84,10 @@ and gloss on a pad, and how worn it looks (dust, scratches, smudges). Add your o
 **Camera:** lenses from 18 to 200 mm, depth of field with a focus point you pick in the scene, film grain (amount, size
 and roughness), vignette, colour fringing, diffusion, a polarizer, an infrared filter and lens distortion. The polarizer takes the glare off
 glass, lacquer, plastic and paint (not metal, and not the design on the screen), as a real circular polarizer does. The
-infrared filter gives the IR-film look: warm tones go pale, blues go dark, with a touch of false colour; the design on
-the screen keeps its own colours.
+infrared filter is a ZWB3 (Schott UG5-type) filter on a full-spectrum camera, computed from the glass's measured
+transmission, a 5500 K light, a bare-silicon sensor and each surface's colour extended into UV and infrared
+(`pipeline/zwb3.py`): reds and warm dyes go pale, blues go dark, and the screen, which gives off no infrared, shows only
+the filter's blue leak.
 
 ### Saved views
 
