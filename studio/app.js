@@ -1978,7 +1978,9 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       T.animate([{ opacity: e, easing: 'cubic-bezier(.3, .6, .4, 1)' }, { offset: 0.4, opacity: 0 }, { opacity: 0 }], tm);
       B.animate([{ opacity: e }, { offset: 0.7, opacity: e * 0.8 }, { opacity: 0 }], { ...tm, easing: 'cubic-bezier(.4, 0, .6, 1)' }); },
       wave() { // a small, soft wave of light up the matrix, row by row from the bottom: something just clicked into place
-        const n = Math.round(Math.sqrt(els.length)); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = n - 1 - j; this.hit(j * n + i, 0.42 - 0.12 * r / n, { delay: r * 26, dur: 520 }); } } };
+        // it starts turquoise and bright at the bottom and fades out as it rises; its pace eases in and out, slowing as it nears the top
+        const n = Math.round(Math.sqrt(els.length)), T = 620, io = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = n - 1 - j, f = r / Math.max(1, n - 1); this.hit(j * n + i, 0.5 - 0.36 * f, { delay: Math.round(T * io(f)), dur: 560 }); } } };
   }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
