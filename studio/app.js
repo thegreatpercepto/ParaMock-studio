@@ -1999,8 +1999,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const s = slots[i], c = C[i];
     s.classList.toggle('empty', !c); s.classList.toggle('idle', !!c && !usable(c));
     s.querySelector('.uic').innerHTML = c ? c.icon() : '';
-    s.querySelector('.unm').textContent = c ? c.label : AX[i];
-    s.querySelector('.uval').textContent = c ? c.text() : '';
+    s.querySelector('.unm').textContent = c ? c.label : 'Drag a parameter here';
+    s.querySelector('.uval').textContent = c ? c.text() : AX[i];
     s.setAttribute('aria-label', (i ? 'Up-down' : 'Left-right') + ' slot: ' + (c ? c.label : 'empty'));
     if (pop) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
     shown[i] = '';
@@ -2091,7 +2091,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (snap) { pos.snapX = Math.abs(x - B.sx) <= MAG; pos.snapY = Math.abs(y - B.sy) <= MAG; }
     if (pos.snapX) x = B.sx; if (pos.snapY) y = B.sy;
     x = Math.round(Math.min(Math.max(x, B.l), B.r - w)); y = Math.round(Math.min(Math.max(y, B.t), Math.max(B.t, B.b - h)));
-    pos.x = x; pos.y = y; panel.style.transform = `translate(${x}px, ${y}px)`; panel.classList.add('placed'); }
+    pos.x = x; pos.y = y; panel.style.transform = `translate(${x}px, ${y}px)`; panel.classList.add('placed'); panel.classList.toggle('snapped', pos.snapX && x === B.sx); }
   const place0 = () => requestAnimationFrame(() => put(pos.x, pos.y, false));
   addEventListener('resize', place0); new ResizeObserver(place0).observe(document.querySelector('main')); place0();
   { let g = null;

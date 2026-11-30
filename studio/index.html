@@ -246,13 +246,15 @@
   html:not(.upad) #upanel { display: none; }
   .upanel { position: fixed; z-index: 20; left: 0; top: 0; width: 288px; padding: 0 11px 11px; border-radius: 19px; background: #0b0b0c; box-shadow: 0 12px 32px -8px rgba(0,0,0,.6); visibility: hidden; } /* placed (whole pixels) by app.js, then shown */
   .upanel.placed { visibility: visible; }
+  /* snapped: the card sits in an 8 px surround of the panel's own grey that runs into the right-hand panel, so the two read as one (the second shadow carries the grey under the panel's edge: no rounded notch where they meet) */
+  .upanel.snapped { box-shadow: 0 0 0 8px var(--panel), 16px 0 0 8px var(--panel); }
   html.boot #upanel { opacity: 0; } html.boot.ready #upanel { opacity: 1; transition: opacity .175s var(--e-in) .225s; } /* fades in with the render */
-  .uhandle { position: relative; display: flex; align-items: center; height: 28px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
+  .uhandle { position: relative; display: flex; align-items: flex-start; height: 25px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
   .uhandle::before { content: ""; position: absolute; left: 128px; top: 6px; width: 32px; height: 4px; border-radius: 2px; background: var(--line-2); } /* the grip: centred on the 288 card */
-  .uhandle h2 { margin: 6px 0 0; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--fg-3); letter-spacing: .01em; }
+  .uhandle h2 { margin: 5px 0 0; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--fg-3); letter-spacing: .01em; }
   .upanel.moving, .upanel.moving .uhandle { cursor: grabbing; }
   .ucard { display: grid; gap: 8px; }
-  .xpad { position: relative; width: 238px; height: 238px; margin: 0 auto 4px; background: transparent center / 100% 100% no-repeat; cursor: grab; touch-action: none; } /* 13 + 15 x 15: sixteen dots a side, 15 px apart, as on the panel's pads */
+  .xpad { position: relative; width: 238px; height: 238px; margin: 0 auto 17px; /* 17 + the 8 gap = 25 under the matrix, as at its sides (11 + 14) and top (the 25 px handle) */ background: transparent center / 100% 100% no-repeat; cursor: grab; touch-action: none; } /* 13 + 15 x 15: sixteen dots a side, 15 px apart, as on the panel's pads */
   .xpad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
   .xpad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .xpad.none i { display: none; } .xpad.none { cursor: default; }
@@ -265,6 +267,7 @@
   .uslot .uval { color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .uslot.empty .uic { cursor: default; }
   .uslot.empty .unm, .uslot.empty .uval { color: var(--fg-3); } /* an empty slot reads like a field's placeholder */
+  .uslot.empty .uic::before { content: ""; width: 14px; height: 14px; border-radius: 3px; background: #0b0b0c; } /* an empty box where the icon will go */
   .uslot.idle .unm, .uslot.idle .uval, .uslot.idle .uic { opacity: .45; } /* the slider is hidden for this item: the slot keeps it, the pad leaves it */
   body.icondrag .uslot.over { background: var(--accent-tint); } /* the slot under the icon: a fill, never a stroke */
   body.icondrag .uslot.over .unm { color: var(--fg); }
@@ -782,8 +785,8 @@
   <div class="uhandle" id="uHandle" data-tip="Drag to move"><h2>Universal pad</h2></div>
   <div class="ucard">
     <div class="xpad none" id="uPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Universal pad: drag slider icons into the slots below"><i></i><span class="uhint">Drag a slider’s icon from the panel into a slot below</span></div>
-    <div class="uslot empty" data-axis="0" aria-label="Left-right slot"><span class="uic"></span><span class="unm">Left – right</span><span class="uval"></span></div>
-    <div class="uslot empty" data-axis="1" aria-label="Up-down slot"><span class="uic"></span><span class="unm">Up – down</span><span class="uval"></span></div>
+    <div class="uslot empty" data-axis="0" aria-label="Left-right slot"><span class="uic"></span><span class="unm">Drag a parameter here</span><span class="uval">Left – right</span></div>
+    <div class="uslot empty" data-axis="1" aria-label="Up-down slot"><span class="uic"></span><span class="unm">Drag a parameter here</span><span class="uval">Up – down</span></div>
   </div>
 </section>
 <div id="tip" role="tooltip" aria-hidden="true"></div>
