@@ -2125,8 +2125,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     // by a steady factor (a smooth deceleration), quieter as it goes, until it is a slow, last few clicks
     if (!sound || speed < 0.1) return; let iv = Math.min(0.12, Math.max(0.03, 1 / (speed * 40))), at = 0, vol = 0.8;
     const ts = []; for (let i = 0, extra = 2; i < 16 && (iv < 0.5 || extra-- > 0); i++) { at += iv; ts.push([at, vol]); iv *= 1.24; vol *= 0.86; }
-    // what you hear after the light has gone (~1.6 s) is half what the full run-down would be: the last, slowest clicks drop off
-    const LIGHT = 1.6, end = ts.length ? ts[ts.length - 1][0] : 0, cut = end > LIGHT ? LIGHT + (end - LIGHT) / 2 : end;
+    // the last, slowest clicks drop off: it never runs on long after the handle has stopped
+    const end = ts.length ? ts[ts.length - 1][0] : 0, cut = Math.min(end, 1.2); // the run-down is over ~1.2 s after the handle stops
     ts.forEach(([t, v], i) => { if (t <= cut + 1e-6) tick(speed * 0.6 ** (i + 1), v, t); }); } // all scheduled now, in the audio clock
   function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
     if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
