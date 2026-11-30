@@ -1957,9 +1957,9 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // the dots right on the path shine and the ones beside it only glow (never near the core's brightness)
   const FADE = 0.22; // s: how long a lit dot takes to fall to a third -- exponential, so it eases out
   const streak = (d) => Math.max(0, 1 - d / 29) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
-  function litDot(c, x, y, g) { // a lit dot, round and on its resting centre: the nearest grow to 5 px, the next to 3 px,
-    // the brightest a neon, almost white blue
-    const col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(','), r = g > 0.6 ? 2.5 : g > 0.3 ? 1.5 : 0.5;
+  function litDot(c, x, y, g) { // a lit dot, round and on its resting centre: up to 5 px and a neon, almost white blue on the
+    // path; as it fades it dims and shrinks back to 1 px together, smoothly
+    const e = g * g * (3 - 2 * g), col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * e)).join(','), r = 0.5 + 2 * e; // brightness and size fall together, smoothly (no steps)
     c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
