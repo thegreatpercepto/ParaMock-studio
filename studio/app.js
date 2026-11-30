@@ -1954,6 +1954,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // that moves, which is the point. (No per-frame drawing after release at all.)
   const M = { n: 0, w: 0, run: 0, bx: null, by: null, L: null };
   const ACC = [61, 139, 255]; // the matrix blue; the light itself is a light neon turquoise (css .ulit .lt)
+  // a little light just in front of the moving handle, in its direction of travel: the dots it is about to cross
+  const ahead = (x0, y0, bx, by, mx, my) => { const m = Math.hypot(mx, my); if (m < 0.5) return 0; const ax = bx + mx / m * 16, ay = by + my / m * 16, d = Math.hypot(x0 - ax, y0 - ay); return d < 24 ? 0.5 * (1 - d / 24) ** 1.5 : 0; };
   const streak = (d) => Math.max(0, 1 - d / 48) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
   // the exact render takes the page's whole attention for a moment. A fade only runs on its own (on the compositor)
   // once the page has drawn a frame with it, so on release the render waits just that long -- until every lit dot's
@@ -1965,7 +1967,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; d.innerHTML = '<span class="lb"></span><span class="lt"></span>'; box.appendChild(d); return d; }); // each lit dot: a turquoise and a blue layer
     host.appendChild(box); const g0 = new Float32Array(pts.length), t0 = new Float64Array(pts.length);
     return { hit(k, g) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own
-      const now = performance.now(), dur = g > 0.6 ? 1200 : 1400, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
+      const now = performance.now(), dur = g > 0.6 ? 1600 : 1870, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
       g0[k] = g; t0[k] = now; LIT.until = Math.max(LIT.until, now + dur); const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
       const d = els[k], B = d.firstChild, T = d.lastChild; // the turquoise sits on top of the blue for (const x of [d, T, B]) x.getAnimations().forEach((y) => y.cancel());
       // opacity and scale only (the compositor plays them, render or not), no echoes: the dot jumps to its size and
@@ -1986,7 +1988,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const { n } = M; if (!n || !ball.on) { M.bx = M.by = null; return (M.run = 0); }
     const sp = span(), bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp, px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = bx; M.by = by;
     if (sl > 0.25) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
-      const u = Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)), d = Math.hypot(x0 - (px + u * sx), y0 - (py + u * sy)); if (d < 48) M.L.hit(j * n + i, streak(d)); }
+      const u = Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)), d = Math.hypot(x0 - (px + u * sx), y0 - (py + u * sy)); if (d < 48) M.L.hit(j * n + i, streak(d)); const l = ahead(x0, y0, bx, by, sx, sy); if (l) M.L.hit(j * n + i, l); }
     M.run = requestAnimationFrame(dotsTick);
   }
   const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) M.run = requestAnimationFrame(dotsTick); };
@@ -2109,7 +2111,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       f.type = 'lowpass'; f.frequency.value = 4200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
       f.connect(g).connect(actx.destination);
-      const b0 = 240 + 300 * Math.sqrt(q), b1 = b0 * 0.64; // pitch follows the handle's speed: ~240 Hz when slow, up to ~540 Hz when fast // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
+      const b0 = 329.63 + q * 20, b1 = 246.94; // a musical drop, E4 to the B3 a fourth below (barely higher when quick): easy on the ear // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
       for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14], [6, 0.1]]) { const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; // + a high overtone (~2 kHz) on top, for a little sparkle
         o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
   }
@@ -2255,7 +2257,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   function litTick(el) { // while its handle moves: light the dots along the path (the fade itself runs on the compositor)
     const P = litOf(el); if (FEEL.el !== el || !P.w) { P.px = P.py = null; return (P.run = 0); }
     const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = P.px ?? bx, py = P.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; P.px = bx; P.py = by;
-    if (sl > 0.25) P.pts.forEach(([x0, y0], k) => { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 48) P.L.hit(k, streak(d)); });
+    if (sl > 0.25) P.pts.forEach(([x0, y0], k) => { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 48) P.L.hit(k, streak(d)); const l = ahead(x0, y0, bx, by, mx, my); if (l) P.L.hit(k, l); });
     P.run = requestAnimationFrame(() => litTick(el));
   }
   const litGo = (el) => { const P = litOf(el); if (!P.run && W) P.run = requestAnimationFrame(() => litTick(el)); };

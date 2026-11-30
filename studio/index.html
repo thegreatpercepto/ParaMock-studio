@@ -247,7 +247,7 @@
   .upanel { position: absolute; z-index: 20; left: 0; top: 0; width: 288px; padding: 0 11px 11px; border-radius: 19px; background: #0b0b0c; box-shadow: 0 12px 32px -8px rgba(0,0,0,.6); visibility: hidden; } /* placed (whole pixels) by app.js, then shown */
   .upanel.placed { visibility: visible; }
   .ulit { position: absolute; inset: 0; pointer-events: none; } .ulit b { position: absolute; width: 5px; height: 5px; transform: scale(.2); } /* lit dots: opacity + scale only, so the compositor runs the fade */
-  .ulit b span { position: absolute; inset: 0; border-radius: 50%; opacity: 0; } .ulit .lt { background: rgb(20, 255, 222); } .ulit .lb { background: rgb(61, 139, 255); } /* a saturated, shiny neon turquoise over the matrix blue */
+  .ulit b span { position: absolute; inset: 0; border-radius: 50%; opacity: 0; } .ulit .lt { background: rgb(0, 255, 204); box-shadow: 0 0 2px rgb(0, 255, 204); } .ulit .lb { background: rgb(61, 139, 255); } /* a saturated, shiny neon turquoise over the matrix blue */
   .pad i, .xpad i { z-index: 1; }
   html.boot #upanel { opacity: 0; } html.boot.ready #upanel { opacity: 1; transition: opacity .175s var(--e-in) .225s; } /* fades in with the render */
   .uhandle { position: relative; display: flex; align-items: flex-start; height: 25px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
