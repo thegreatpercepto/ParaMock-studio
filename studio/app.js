@@ -1948,49 +1948,38 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
 {
   const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
   const STEP = 15, span = () => STEP * Math.floor((UP.clientWidth - 13) / STEP); // the panel pads' matrix: dots 15 px apart, as many as fit
-  // the matrix: drawn on a canvas so each dot can light up. The dots round the ball's path (about 3 x 3) flash a bright
-  // blue and grow, the nearest the most, then fade (~0.3 s). At rest it is the panel pads' matrix, dot for dot, on whole pixels.
-  const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'); UP.prepend(cv);
-  const M = { n: 0, w: 0, dpr: 1, g: null, run: 0, t: 0, bx: null, by: null };
+  // the matrix lights up where the ball passes. The resting dots are the panel pads' svg; each lit dot is a small round
+  // element over its dot, flashed with a Web Animation of OPACITY and SCALE only. Those run on the compositor, so the
+  // fade carries on, smooth, while the page is busy with the exact render after you let go -- the pad stays the thing
+  // that moves, which is the point. (No per-frame drawing after release at all.)
+  const M = { n: 0, w: 0, run: 0, bx: null, by: null, L: null };
   const ACC = [61, 139, 255], HOT = [228, 242, 255]; // hot: a neon, almost white blue
-  // the streak's profile across the ball's path (d = px from it): a narrow bright core, then wide, low shoulders, so
-  // the dots right on the path shine and the ones beside it only glow (never near the core's brightness)
-  const FADE = 0.22; // s: how long a lit dot takes to fall to a third -- exponential, so it eases out
   const streak = (d) => Math.max(0, 1 - d / 29) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
-  function litDot(c, x, y, g) { // a lit dot, round and on its resting centre: up to 5 px and a neon, almost white blue on the
-    // path; as it fades it dims and shrinks back to 1 px together, smoothly
-    const e = g * g * (3 - 2 * g), col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * e)).join(','), r = 0.5 + 2 * e; // brightness and size fall together, smoothly (no steps)
-    c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); }
+  function lights(host, pts) { // pts: [[x, y], ...] dot centres in the pad (css px)
+    host.querySelector(':scope > .ulit')?.remove(); const box = document.createElement('div'); box.className = 'ulit'; box.setAttribute('aria-hidden', 'true');
+    const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; box.appendChild(d); return d; });
+    host.appendChild(box); const g0 = new Float32Array(pts.length), t0 = new Float64Array(pts.length);
+    return { hit(k, g) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own
+      const now = performance.now(), dur = g > 0.6 ? 380 : 560, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
+      g0[k] = g; t0[k] = now; const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
+      els[k].getAnimations().forEach((x) => x.cancel());
+      els[k].animate([{ opacity: e, transform: `scale(${s})` }, { opacity: 0, transform: 'scale(0.2)' }], { duration: dur, easing: 'cubic-bezier(.2, .65, .35, 1)' }); } };
+  }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
-    if (w !== M.w || dpr !== M.dpr) { M.w = w; M.dpr = dpr; M.n = Math.floor((w - 13) / STEP) + 1; const N = M.n * M.n;
-      cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); M.g = new Float32Array(N); }
+    if (w !== M.w) { M.w = w; M.n = Math.floor((w - 13) / STEP) + 1; const pts = []; for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) pts.push([PAD.lo + i * STEP, PAD.lo + j * STEP]); M.L = lights(UP, pts); }
     if (UP.dataset.grid !== w + 'x' + dpr) { UP.dataset.grid = w + 'x' + dpr; const c = []; // the resting matrix: the SAME svg the panel's pads use (r 0.5 dots on half-pixel centres), so the two render alike
       for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) c.push(`<circle cx="${PAD.lo + i * STEP}" cy="${PAD.lo + j * STEP}" r="0.5"/>`);
       UP.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}' viewBox='0 0 ${w} ${w}' fill='${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()}'>${c.join('')}</svg>`)}")`; }
-    cv.style.width = cv.style.height = w + 'px'; drawDots();
   }
-  function drawDots() { // only the lit dots: the resting ones are the background
-    const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = 1;
-      const x = PAD.lo + i * STEP, y = PAD.lo + j * STEP;
-      if (g > 0.004) litDot(cx2, x, y, g); }
+  function dotsTick() { // while the ball moves: light the dots along the path it took this frame (a fast ball still lights every dot it crossed)
+    const { n } = M; if (!n || !ball.on) { M.bx = M.by = null; return (M.run = 0); }
+    const sp = span(), bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp, px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = bx; M.by = by;
+    if (sl > 0.25) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
+      const u = Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)), d = Math.hypot(x0 - (px + u * sx), y0 - (py + u * sy)); if (d < 29) M.L.hit(j * n + i, streak(d)); }
+    M.run = requestAnimationFrame(dotsTick);
   }
-  function dotsTick(now) { // one frame of the trail; keeps itself running until everything has settled
-    const dt = Math.min(0.05, Math.max(0.001, (now - M.t) / 1000)); M.t = now; const { n } = M; if (!n) return (M.run = 0);
-    const sp = span(), on = ball.on, bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp;
-    const px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = on ? bx : null; M.by = on ? by : null;
-    const decay = Math.exp(-dt / FADE), hot = Math.exp(-dt / (FADE * 0.6)); let busy = on; // the brightest fade faster
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
-      let g = M.g[k] * (M.g[k] > 0.6 ? hot : decay);
-      if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
-        const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
-        if (d < 29 && sl > 0.25) g = Math.max(g, streak(d)); } // a wide streak: full only on the path, its sides never near that
-      M.g[k] = g < 0.004 ? 0 : g;
-      busy ||= M.g[k] > 0; }
-    drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
-  }
-  const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) { M.t = performance.now(); M.run = requestAnimationFrame(dotsTick); } };
+  const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) M.run = requestAnimationFrame(dotsTick); };
   const fire = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
   const tipOf = (el) => (el?.closest('[data-tip]')?.dataset.tip || '').replace(/:.*$/, '');
   const LIGHT_U = { turn: '°', height: '°', hard: '%', fill: '%' };
@@ -2103,21 +2092,21 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // faster as you move faster and stops when the ball rests -- the time picker's detent, quieter and lower. Made with
   // Web Audio on the spot (nothing to load); the speaker in the handle turns it off, remembered.
   let actx = null, lastTick = 0, cell = null, sound = true; try { sound = localStorage.getItem('upad:sound') !== '0'; } catch {}
-  function tick(speed, vol = 1) {
-    if (!sound) return; const now = performance.now(); if (now - lastTick < 28) return; lastTick = now; // at most ~35 a second
+  function tick(speed, vol = 1, after = 0) { // after: seconds from now, in the AUDIO clock (it keeps time while the page is busy)
+    if (!sound) return; const now = performance.now(); if (!after) { if (now - lastTick < 28) return; lastTick = now; } // at most ~35 a second
     try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
-      const t = actx.currentTime, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
+      const t = actx.currentTime + after, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
       f.type = 'lowpass'; f.frequency.value = 4200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
       f.connect(g).connect(actx.destination);
       const b0 = 330 + q * 50, b1 = 210; // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
-      for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14], [6, 0.1]]) { // + a high overtone (~2 kHz) on top, for a little sparkle const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine';
+      for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14], [6, 0.1]]) { const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; // + a high overtone (~2 kHz) on top, for a little sparkle
         o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
   }
   // letting go of a moving ball: the ball stops (the value is what you see), but the ticks run down like a wheel
   // coming to rest -- a few more, further apart and softer, scaled by how fast it was going
   function tickTail(speed) { if (!sound || speed < 0.15) return; const n = Math.min(4, Math.round(speed * 4)); let at = 0;
-    for (let i = 1; i <= n; i++) { at += 45 * i * i ** 0.3; setTimeout(() => { lastTick = 0; tick(speed / (i + 1), 0.7 / i); }, at); } }
+    for (let i = 1; i <= n; i++) { at += 45 * i * i ** 0.3; tick(speed / (i + 1), 0.7 / i, at / 1000); } } // all scheduled now: a busy render cannot hold them up
   function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
     if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
   const sBtn = $('uSound'), syncSound = () => { sBtn.setAttribute('aria-pressed', String(sound)); sBtn.dataset.tip = sound ? 'Sound on' : 'Sound off'; sBtn.setAttribute('aria-label', sound ? 'Turn the pad sound off' : 'Turn the pad sound on');
@@ -2238,20 +2227,17 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   const fake = new WeakSet(), FEEL = { el: null, pid: 0, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, raf: 0, t: 0, cell: null };
   const send = (el, type, x, y, src) => { const e = new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: src.pointerId, pointerType: src.pointerType, isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: 1 }); fake.add(e); el.dispatchEvent(e); };
   const ballAt = (el) => { const r = el.querySelector('i').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  const lit = new Map(); // pad -> { cv, g, n, s, run, t, px, py }
-  function litOf(el) { let L = lit.get(el); if (L) return L; const cv = document.createElement('canvas'); cv.className = 'plit'; el.appendChild(cv); L = { cv, g: null, n: 7, s: 15, run: 0, t: 0, px: null, py: null }; lit.set(el, L); return L; }
-  function litTick(el, now) { // the 3 x 3 round the handle's path flash and grow, nearest the most; fades in ~0.3 s
-    const L = litOf(el), w = el.clientWidth, h = el.clientHeight, dpr = devicePixelRatio || 1; if (!w) return (L.run = 0);
-    const sx = Math.floor((w - 12) / 6), sy = Math.floor((h - 12) / 6); if (!L.g || L.w !== w || L.dpr !== dpr) { L.g = new Float32Array(49); L.w = w; L.dpr = dpr; L.cv.width = Math.round(w * dpr); L.cv.height = Math.round(h * dpr); }
-    const dt = Math.min(0.05, Math.max(0.001, (now - L.t) / 1000)); L.t = now; const decay = Math.exp(-dt / FADE), hot = Math.exp(-dt / (FADE * 0.6)), on = FEEL.el === el;
-    const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = L.px ?? bx, py = L.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; L.px = on ? bx : null; L.py = on ? by : null;
-    const c = L.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); let busy = on;
-    for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const k = j * 7 + i, x0 = PAD.lo + i * sx, y0 = PAD.lo + j * sy; let g = L.g[k] * (L.g[k] > 0.6 ? hot : decay);
-      if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 29) g = Math.max(g, streak(d)); }
-      L.g[k] = g < 0.004 ? 0 : g; if (!L.g[k]) continue; busy = true; litDot(c, x0, y0, g); }
-    L.run = busy ? requestAnimationFrame((t) => litTick(el, t)) : 0;
+  const lit = new Map(); // pad -> { L, w, run, px, py }
+  function litOf(el) { const w = el.clientWidth, h = el.clientHeight; let P = lit.get(el); if (P && P.w === w && P.h === h) return P;
+    const sx = Math.floor((w - 12) / 6), sy = Math.floor((h - 12) / 6), pts = []; for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) pts.push([PAD.lo + i * sx, PAD.lo + j * sy]);
+    P = { L: lights(el, pts), pts, w, h, run: 0, px: null, py: null }; lit.set(el, P); return P; }
+  function litTick(el) { // while its handle moves: light the dots along the path (the fade itself runs on the compositor)
+    const P = litOf(el); if (FEEL.el !== el || !P.w) { P.px = P.py = null; return (P.run = 0); }
+    const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = P.px ?? bx, py = P.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; P.px = bx; P.py = by;
+    if (sl > 0.25) P.pts.forEach(([x0, y0], k) => { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 29) P.L.hit(k, streak(d)); });
+    P.run = requestAnimationFrame(() => litTick(el));
   }
-  const litGo = (el) => { const L = litOf(el); if (!L.run && W) { L.t = performance.now(); L.run = requestAnimationFrame((t) => litTick(el, t)); } };
+  const litGo = (el) => { const P = litOf(el); if (!P.run && W) P.run = requestAnimationFrame(() => litTick(el)); };
   function feelRoll(now) {
     const F = FEEL; if (!F.el) return (F.raf = 0); const dt = Math.min(0.05, Math.max(0.001, (now - F.t) / 1000)); F.t = now;
     F.vx += (W * W * (F.tx - F.x) - 2 * W * F.vx) * dt; F.x += F.vx * dt; F.vy += (W * W * (F.ty - F.y) - 2 * W * F.vy) * dt; F.y += F.vy * dt;

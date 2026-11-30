@@ -258,8 +258,8 @@
   .unotch.attop { border-top-left-radius: 0; } .unotch.attop::before { right: auto; left: -12px; bottom: auto; top: 0; background: radial-gradient(circle at 0 100%, transparent 12px, var(--panel) 12.5px); }
   .unotch.atbottom { border-bottom-left-radius: 0; } .unotch.atbottom::after { display: none; }
   html:not(.upad) .unotch { display: none !important; } html.boot .unotch { opacity: 0; }
-  .xpad canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .pad .plit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .pad i { z-index: 1; } /* the lit dots of a small pad, under its handle */
+  .ulit { position: absolute; inset: 0; pointer-events: none; } .ulit b { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: rgb(228, 242, 255); opacity: 0; transform: scale(.2); } /* lit dots: flashed with opacity + scale only, so the compositor runs the fade */
+  .pad i, .xpad i { z-index: 1; }
   html.boot #upanel { opacity: 0; } html.boot.ready #upanel { opacity: 1; transition: opacity .175s var(--e-in) .225s; } /* fades in with the render */
   .uhandle { position: relative; display: flex; align-items: flex-start; height: 25px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
   .uhandle::before { content: ""; position: absolute; left: 128px; top: 6px; width: 32px; height: 4px; border-radius: 2px; background: var(--line-2); } /* the grip: centred on the 288 card */
