@@ -1,0 +1,743 @@
+{
+  "_about": "Single source of truth for the library. Python renderers, Blender scenes and the future HTML studio all read this file. Change a value here, never inside a renderer.",
+  "version": 1,
+  "camera": {
+    "_note": "Product-photo camera: long lens, perfect optics. Near-isometric look comes from long focal length + distance, not from fake ortho.",
+    "focal_length_mm_35eq": 135,
+    "allowed_focal_range_mm": [
+      100,
+      200
+    ],
+    "orthographic_fallback": true,
+    "elevation_deg_presets": {
+      "hero_3q": 30,
+      "top_down": 90,
+      "front": 8
+    },
+    "azimuth_deg_presets": {
+      "hero_3q": 35,
+      "top_down": 0,
+      "front": 0
+    },
+    "chromatic_aberration": 0.0,
+    "distortion": 0.0,
+    "lens_vignette": 0.0,
+    "depth_of_field": "off_by_default"
+  },
+  "light_rig": {
+    "_note": "Measured from the Egeon reference. Camera-relative directions: x right, y up, z toward camera. Key is high right and slightly BEHIND, so top faces read ~2.4x brighter than faces toward camera.",
+    "key": {
+      "type": "area_softbox",
+      "direction": [
+        0.6,
+        0.75,
+        -0.2
+      ],
+      "size_rel": 0.6,
+      "intensity": 1.0,
+      "temperature_k": 5200
+    },
+    "fill": {
+      "type": "dome",
+      "intensity": 0.22,
+      "temperature_k": 6000
+    },
+    "rim": {
+      "type": "strip",
+      "direction": [
+        -0.6,
+        0.4,
+        -0.7
+      ],
+      "intensity": 0.18,
+      "temperature_k": 6500
+    },
+    "top_face_to_front_face_ratio": 2.4,
+    "shadow_softness_rel": 0.035
+  },
+  "tonal_targets": {
+    "_note": "Share of frame by luma band (0-255). Reference: Egeon mockup.",
+    "bands": {
+      "black_0_20": 7.5,
+      "dark_20_46": 46.2,
+      "mid_dark_46_89": 25.6,
+      "mid_89_140": 11.6,
+      "light_140_191": 7.1,
+      "white_191_255": 2.0
+    },
+    "percentiles_1_50_99": [
+      15,
+      41,
+      196
+    ]
+  },
+  "grade": {
+    "ref_width_px": 1600,
+    "black_floor": 0.0549,
+    "white_ceil": 0.88,
+    "shoulder": 0.55,
+    "exposure": 1.0,
+    "saturation": 0.55,
+    "shadow_tint": [
+      1.0,
+      1.0,
+      0.975
+    ],
+    "mid_tint": [
+      1.0,
+      1.0,
+      0.99
+    ],
+    "high_tint": [
+      0.99,
+      0.997,
+      1.006
+    ],
+    "bloom_sigma_rel": 0.0045,
+    "bloom_threshold": 0.62,
+    "bloom_strength": 0.05,
+    "grain_std": 0.01333,
+    "grain_size_px_at_ref": 0.55,
+    "grain_shadow": 0.75,
+    "grain_highlight": 0.45,
+    "quiet_variant": {
+      "grain": 0.7,
+      "bloom": 0.0
+    },
+    "art": {
+      "_note": "The design itself (screens, labels, prints): its brightest 0.5% lands on white, its blacks sit just above black, colour kept; scene shading stays.",
+      "white_percentile": 99.5,
+      "max_gain": 6.0,
+      "black": 0.045,
+      "shoulder": 0.82,
+      "saturation": 1.0,
+      "grain": 0.2,
+      "_note2": "the design keeps its hue and saturation exactly; only its brightness follows the light"
+    },
+    "_tint_note": "split tone kept at ~1/3 strength (was pushing greys olive and shifting finish colours); applies to near-neutrals only"
+  },
+  "materials": {
+    "_note": "MeshPhysicalMaterial parameters (three.js names). Colours are LINEAR. The light rig never changes per material; only these values do.",
+    "graphite_anodized": {
+      "color": [
+        0.03,
+        0.031,
+        0.03
+      ],
+      "metalness": 1,
+      "roughness": 0.3
+    },
+    "clay_white": {
+      "_ref": "clock image: clean cool-white semi-gloss, emboss reads by shading only",
+      "color": [
+        0.5,
+        0.515,
+        0.53
+      ],
+      "metalness": 0,
+      "roughness": 0.52,
+      "specularIntensity": 0.6
+    },
+    "clay_emboss": {
+      "base": "clay_white",
+      "bumpScale": 6.0,
+      "bumpBlurPx": 3
+    },
+    "chrome": {
+      "color": [
+        0.92,
+        0.92,
+        0.93
+      ],
+      "metalness": 1,
+      "roughness": 0.04
+    },
+    "display": {
+      "_note": "emissive screen glass; the image comes from studio/screen.png",
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "roughness": 0.035,
+      "ior": 1.52,
+      "emissiveIntensity": 0.74
+    },
+    "port_black": {
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "roughness": 1
+    },
+    "akio_plastic": {
+      "_ref": "Akio hardware: near-black moulded plastic, exactly neutral, satin-matte, micro stipple",
+      "color": [
+        0.011,
+        0.011,
+        0.011
+      ],
+      "metalness": 0,
+      "roughness": 0.6,
+      "specularIntensity": 0.55,
+      "grain": {
+        "type": "vdi",
+        "size": 5,
+        "depth": 0.7
+      }
+    },
+    "akio_rubber": {
+      "color": [
+        0.022,
+        0.022,
+        0.022
+      ],
+      "metalness": 0,
+      "roughness": 0.82,
+      "specularIntensity": 0.4,
+      "grain": {
+        "type": "soft",
+        "size": 6,
+        "depth": 0.5
+      }
+    },
+    "akio_print": {
+      "_ref": "pad-printed legend grey, never white",
+      "color": [
+        0.12,
+        0.12,
+        0.12
+      ],
+      "metalness": 0,
+      "roughness": 0.7
+    },
+    "light_tube": {
+      "color": [
+        0,
+        0,
+        0
+      ],
+      "emissive": [
+        1.0,
+        0.98,
+        0.95
+      ],
+      "emissiveIntensity": 6.0
+    },
+    "label_print": {
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "metalness": 0,
+      "roughness": 0.58,
+      "specularIntensity": 0.5
+    },
+    "soft_white": {
+      "_ref": "soft-touch white",
+      "color": [
+        0.62,
+        0.625,
+        0.63
+      ],
+      "metalness": 0,
+      "roughness": 0.78,
+      "specularIntensity": 0.45,
+      "grain": {
+        "type": "soft",
+        "size": 7,
+        "depth": 0.45
+      }
+    },
+    "ceramic_white": {
+      "color": [
+        0.72,
+        0.725,
+        0.73
+      ],
+      "metalness": 0,
+      "roughness": 0.12,
+      "clearcoat": 1,
+      "clearcoatRoughness": 0.05
+    },
+    "aluminium": {
+      "_ref": "bead-blasted anodised aluminium",
+      "color": [
+        0.86,
+        0.87,
+        0.88
+      ],
+      "metalness": 1,
+      "roughness": 0.34,
+      "flake": 0.02
+    },
+    "brushed_steel": {
+      "color": [
+        0.78,
+        0.78,
+        0.78
+      ],
+      "metalness": 1,
+      "roughness": 0.24,
+      "anisotropy": 0.85
+    },
+    "gunmetal": {
+      "color": [
+        0.16,
+        0.165,
+        0.17
+      ],
+      "metalness": 1,
+      "roughness": 0.3
+    },
+    "brass": {
+      "color": [
+        0.82,
+        0.63,
+        0.36
+      ],
+      "metalness": 1,
+      "roughness": 0.26
+    },
+    "sand": {
+      "color": [
+        0.36,
+        0.31,
+        0.25
+      ],
+      "metalness": 0,
+      "roughness": 0.88,
+      "grain": {
+        "type": "soft",
+        "size": 7,
+        "depth": 0.6
+      }
+    },
+    "paper": {
+      "color": [
+        0.8,
+        0.8,
+        0.79
+      ],
+      "metalness": 0,
+      "roughness": 0.86,
+      "specularIntensity": 0.3
+    },
+    "book_cloth": {
+      "color": [
+        0.022,
+        0.022,
+        0.022
+      ],
+      "metalness": 0,
+      "roughness": 0.92,
+      "grain": {
+        "type": "sand",
+        "size": 2,
+        "depth": 0.8
+      }
+    },
+    "soft_black": {
+      "_ref": "soft-touch coated black: velvety, almost no specular",
+      "color": [
+        0.009,
+        0.009,
+        0.009
+      ],
+      "metalness": 0,
+      "roughness": 0.88,
+      "specularIntensity": 0.3,
+      "grain": {
+        "type": "soft",
+        "size": 7,
+        "depth": 0.4
+      }
+    },
+    "gloss_black": {
+      "_ref": "piano-gloss moulded black",
+      "color": [
+        0.006,
+        0.006,
+        0.006
+      ],
+      "metalness": 0,
+      "roughness": 0.07,
+      "clearcoat": 1,
+      "clearcoatRoughness": 0.03
+    },
+    "coarse_black": {
+      "_ref": "mould-tech leather grain (MT-11000 class)",
+      "color": [
+        0.013,
+        0.013,
+        0.013
+      ],
+      "metalness": 0,
+      "roughness": 0.66,
+      "specularIntensity": 0.6,
+      "grain": {
+        "type": "coarse",
+        "size": 9,
+        "depth": 1.1
+      }
+    },
+    "sand_grey": {
+      "_ref": "bead-blasted mid-grey moulding",
+      "color": [
+        0.085,
+        0.086,
+        0.088
+      ],
+      "metalness": 0,
+      "roughness": 0.72,
+      "grain": {
+        "type": "sand",
+        "size": 3,
+        "depth": 0.8
+      }
+    },
+    "speckle": {
+      "_ref": "recycled plastic: dark base, pale flecks",
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "map": "speckle",
+      "metalness": 0,
+      "roughness": 0.58,
+      "grain": {
+        "type": "vdi",
+        "size": 5,
+        "depth": 0.5
+      }
+    },
+    "proj_white": {
+      "_ref": "projection-set panels (refs 8, 9, 11): white matte board, white bands measure 220-232",
+      "color": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "metalness": 0,
+      "roughness": 0.92,
+      "specularIntensity": 0.25
+    },
+    "panel_grey": {
+      "_ref": "ripple wall (ref 10): mid-grey matte paint, 5-95th pct 11-61",
+      "color": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "metalness": 0,
+      "roughness": 0.85,
+      "specularIntensity": 0.3
+    },
+    "wall_dark": {
+      "_ref": "spot wall (refs 6, 7): near-black matte, room 8-16, pool 26-44",
+      "color": [
+        0.045,
+        0.045,
+        0.045
+      ],
+      "metalness": 0,
+      "roughness": 0.95,
+      "grain": {
+        "type": "soft",
+        "size": 12,
+        "depth": 0.4
+      }
+    },
+    "room_paint": {
+      "_ref": "warehouse walls in the projection refs: painted boards, dim",
+      "color": [
+        0.3,
+        0.3,
+        0.3
+      ],
+      "metalness": 0,
+      "roughness": 0.9,
+      "grain": {
+        "type": "sand",
+        "size": 6,
+        "depth": 0.3
+      }
+    },
+    "matte_black_print": {
+      "color": [
+        0.02,
+        0.02,
+        0.02
+      ],
+      "metalness": 0,
+      "roughness": 0.9
+    },
+    "jar_glass": {
+      "_ref": "user's cream-jar reference: thick clear glass, faint green-grey body, crisp refraction",
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "metalness": 0,
+      "roughness": 0.03,
+      "transmission": 1,
+      "ior": 1.5,
+      "thickness": 0.8,
+      "attenuationColor": [
+        0.9,
+        0.95,
+        0.93
+      ],
+      "attenuationDistance": 5,
+      "specularIntensity": 1
+    },
+    "cream": {
+      "_ref": "cream seen through the glass: warm grey-beige, soft sheen",
+      "color": [
+        0.56,
+        0.52,
+        0.46
+      ],
+      "metalness": 0,
+      "roughness": 0.42,
+      "specularIntensity": 0.5,
+      "sheen": 0.3,
+      "sheenRoughness": 0.6
+    },
+    "crystal": {
+      "_ref": "optical crystal: clear, dispersive, a faint spectral film on the faces",
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "metalness": 0,
+      "roughness": 0.02,
+      "transmission": 1,
+      "thickness": 6,
+      "ior": 1.9,
+      "dispersion": 12,
+      "attenuationColor": [
+        0.97,
+        0.985,
+        1.0
+      ],
+      "attenuationDistance": 60,
+      "specularIntensity": 1,
+      "iridescence": 0.45,
+      "iridescenceIOR": 1.4,
+      "iridescenceThicknessRange": [
+        200,
+        600
+      ],
+      "side": 2
+    },
+    "gold_satin": {
+      "_ref": "satin bead-blasted gold (card stock / jewellery)",
+      "color": [
+        1.0,
+        0.77,
+        0.34
+      ],
+      "metalness": 1,
+      "roughness": 0.3,
+      "grain": {
+        "type": "sand",
+        "size": 3,
+        "depth": 0.3
+      }
+    }
+  },
+  "looks": {
+    "_note": "A finish is the single master control: object materials, the set's plastic (grain type/size/depth/gloss come from that material) and the light character (hard = shadow/highlight crispness, fill = how open the shadows are). The Adjust drawer only fine-tunes these defaults.",
+    "matte_black": {
+      "frame": "akio_plastic",
+      "keys": "akio_plastic",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "akio_plastic",
+      "plastic": true
+    },
+    "soft_black": {
+      "frame": "soft_black",
+      "keys": "soft_black",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "soft_black",
+      "plastic": true
+    },
+    "gloss_black": {
+      "frame": "gloss_black",
+      "keys": "gloss_black",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "gloss_black",
+      "plastic": true
+    },
+    "coarse_black": {
+      "frame": "coarse_black",
+      "keys": "coarse_black",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "coarse_black",
+      "plastic": true
+    },
+    "sand_grey": {
+      "frame": "sand_grey",
+      "keys": "sand_grey",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "sand_grey",
+      "plastic": true
+    },
+    "speckle": {
+      "frame": "speckle",
+      "keys": "gunmetal",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "gunmetal",
+      "plastic": true
+    },
+    "soft_white": {
+      "frame": "soft_white",
+      "keys": "soft_white",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "soft_white",
+      "plastic": true
+    },
+    "sand": {
+      "frame": "sand",
+      "keys": "gunmetal",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "gunmetal",
+      "plastic": true
+    },
+    "graphite": {
+      "frame": "graphite_anodized",
+      "keys": "graphite_anodized",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "graphite_anodized",
+      "plastic": false
+    },
+    "gunmetal": {
+      "frame": "gunmetal",
+      "keys": "gunmetal",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "gunmetal",
+      "plastic": false
+    },
+    "aluminium": {
+      "frame": "aluminium",
+      "keys": "aluminium",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "aluminium",
+      "plastic": false
+    },
+    "brushed_steel": {
+      "frame": "brushed_steel",
+      "keys": "brushed_steel",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "brushed_steel",
+      "plastic": false
+    },
+    "chrome": {
+      "frame": "chrome",
+      "keys": "chrome",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "chrome",
+      "plastic": false
+    },
+    "brass": {
+      "frame": "brass",
+      "keys": "brass",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "brass",
+      "plastic": false
+    },
+    "ceramic": {
+      "frame": "ceramic_white",
+      "keys": "aluminium",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "aluminium",
+      "plastic": false
+    },
+    "clay": {
+      "frame": "clay_white",
+      "keys": "clay_white",
+      "screen": "clay_emboss",
+      "ports": "clay_white",
+      "label": "clay_emboss",
+      "cap": "clay_white",
+      "plastic": false
+    },
+    "_labels": {
+      "matte_black": "Matte black",
+      "soft_black": "Soft-touch black",
+      "gloss_black": "Gloss black",
+      "coarse_black": "Grained black",
+      "sand_grey": "Blasted grey",
+      "speckle": "Recycled speckle",
+      "soft_white": "Soft-touch white",
+      "sand": "Sand",
+      "graphite": "Graphite",
+      "gunmetal": "Gunmetal",
+      "aluminium": "Aluminium",
+      "brushed_steel": "Brushed steel",
+      "chrome": "Chrome",
+      "brass": "Brass",
+      "ceramic": "Ceramic",
+      "clay": "Clay",
+      "crystal": "Crystal",
+      "gold": "Satin gold"
+    },
+    "crystal": {
+      "frame": "crystal",
+      "keys": "crystal",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "crystal",
+      "plastic": false,
+      "inlay": true
+    },
+    "gold": {
+      "frame": "gold_satin",
+      "keys": "gold_satin",
+      "screen": "display",
+      "ports": "port_black",
+      "label": "label_print",
+      "cap": "gold_satin",
+      "plastic": false,
+      "foil": true
+    },
+    "_note_object_only": "Finishes dress the object only. The set material and light defaults are the house ones (core.js), never per finish."
+  }
+}

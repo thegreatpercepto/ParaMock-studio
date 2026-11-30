@@ -1,0 +1,504 @@
+[
+ {
+  "id": "tex_18_2_7985_dark-stained-wood",
+  "file": "18_2_7985_dark-stained-wood",
+  "label": "Dark stained wood",
+  "cls": "wood",
+  "profile": "flat",
+  "tile_cm": 22,
+  "roughness": 0.78,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.3,
+  "normal_scale": 0.12,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_7988_soft-white-paper",
+  "file": "18_2_7988_soft-white-paper",
+  "label": "Soft white paper",
+  "cls": "board",
+  "profile": "flat",
+  "tile_cm": 40,
+  "roughness": 0.9,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.25,
+  "normal_scale": 0.25,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_7998_grey-fleece-pile",
+  "file": "18_2_7998_grey-fleece-pile",
+  "label": "Grey fleece pile",
+  "cls": "fur",
+  "profile": "fluff",
+  "tile_cm": 18,
+  "roughness": 1.0,
+  "metalness": 0,
+  "sheen": 1.0,
+  "specular": 0.08,
+  "normal_scale": 0.2,
+  "wear": [
+   "dust"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_7999_tufted-grey-suede",
+  "file": "18_2_7999_tufted-grey-suede",
+  "label": "Tufted grey suede",
+  "cls": "suede",
+  "profile": "fluff",
+  "tile_cm": 25,
+  "roughness": 1.0,
+  "metalness": 0,
+  "sheen": 0.9,
+  "specular": 0.1,
+  "normal_scale": 0.08,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_8003_polished-steel-sheet",
+  "file": "18_2_8003_polished-steel-sheet",
+  "label": "Polished steel sheet",
+  "cls": "brushed",
+  "profile": "brushed",
+  "tile_cm": 40,
+  "roughness": 0.3,
+  "metalness": 1.0,
+  "sheen": 0,
+  "specular": 1.0,
+  "normal_scale": 0.14,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false,
+  "brush_angle": -2.372
+ },
+ {
+  "id": "tex_18_2_8004_dark-brushed-metal",
+  "file": "18_2_8004_dark-brushed-metal",
+  "label": "Dark brushed metal",
+  "cls": "brushed",
+  "profile": "brushed",
+  "tile_cm": 40,
+  "roughness": 0.3,
+  "metalness": 1.0,
+  "sheen": 0,
+  "specular": 1.0,
+  "normal_scale": 0.14,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false,
+  "brush_angle": -2.65
+ },
+ {
+  "id": "tex_18_2_8005_dusty-brushed-steel",
+  "file": "18_2_8005_dusty-brushed-steel",
+  "label": "Dusty brushed steel",
+  "cls": "brushed",
+  "profile": "brushed",
+  "tile_cm": 40,
+  "roughness": 0.3,
+  "metalness": 1.0,
+  "sheen": 0,
+  "specular": 1.0,
+  "normal_scale": 0.14,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false,
+  "brush_angle": -3.034
+ },
+ {
+  "id": "tex_18_2_8009_green-jersey-fabric",
+  "file": "18_2_8009_green-jersey-fabric",
+  "label": "Green jersey fabric",
+  "cls": "fabric",
+  "profile": "fine",
+  "tile_cm": 25,
+  "roughness": 0.95,
+  "metalness": 0,
+  "sheen": 0.5,
+  "specular": 0.2,
+  "normal_scale": 0.5,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_8020_matte-grey-card",
+  "file": "18_2_8020_matte-grey-card",
+  "label": "Matte grey card",
+  "cls": "board",
+  "profile": "flat",
+  "tile_cm": 40,
+  "roughness": 0.9,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.25,
+  "normal_scale": 0.25,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_8021_scuffed-black-leather",
+  "file": "18_2_8021_scuffed-black-leather",
+  "label": "Scuffed black leather",
+  "cls": "leather",
+  "profile": "fine",
+  "tile_cm": 35,
+  "roughness": 0.74,
+  "metalness": 0,
+  "sheen": 0.15,
+  "specular": 0.3,
+  "normal_scale": 0.28,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_8025_brown-hardboard",
+  "file": "18_2_8025_brown-hardboard",
+  "label": "Brown hardboard",
+  "cls": "board",
+  "profile": "flat",
+  "tile_cm": 40,
+  "roughness": 0.9,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.25,
+  "normal_scale": 0.25,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_8026_kraft-cardboard",
+  "file": "18_2_8026_kraft-cardboard",
+  "label": "Kraft cardboard",
+  "cls": "board",
+  "profile": "flat",
+  "tile_cm": 40,
+  "roughness": 0.9,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.25,
+  "normal_scale": 0.25,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_2_8027_perforated-mesh-foam",
+  "file": "18_2_8027_perforated-mesh-foam",
+  "label": "Perforated mesh foam",
+  "cls": "weave",
+  "profile": "fine",
+  "tile_cm": 12,
+  "roughness": 0.8,
+  "metalness": 0,
+  "sheen": 0.3,
+  "specular": 0.3,
+  "normal_scale": 0.8,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_7986_walnut-laminate-planks",
+  "file": "18_7986_walnut-laminate-planks",
+  "label": "Walnut laminate planks",
+  "cls": "wood",
+  "profile": "flat",
+  "tile_cm": 40,
+  "roughness": 0.72,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.3,
+  "normal_scale": 0.06,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": true
+ },
+ {
+  "id": "tex_18_7987_pale-birch-veneer",
+  "file": "18_7987_pale-birch-veneer",
+  "label": "Pale birch veneer",
+  "cls": "wood",
+  "profile": "flat",
+  "tile_cm": 22,
+  "roughness": 0.72,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.3,
+  "normal_scale": 0.18,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_7993_walnut-wood-veneer",
+  "file": "18_7993_walnut-wood-veneer",
+  "label": "Walnut wood veneer",
+  "cls": "wood",
+  "profile": "flat",
+  "tile_cm": 22,
+  "roughness": 0.72,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.3,
+  "normal_scale": 0.18,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": true
+ },
+ {
+  "id": "tex_18_7994_wrinkled-brown-leather",
+  "file": "18_7994_wrinkled-brown-leather",
+  "label": "Wrinkled brown leather",
+  "cls": "leather",
+  "profile": "fine",
+  "tile_cm": 35,
+  "roughness": 0.68,
+  "metalness": 0,
+  "sheen": 0.15,
+  "specular": 0.35,
+  "normal_scale": 0.55,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_7995_ribbed-grey-carpet",
+  "file": "18_7995_ribbed-grey-carpet",
+  "label": "Ribbed grey carpet",
+  "cls": "fabric",
+  "profile": "fine",
+  "tile_cm": 25,
+  "roughness": 0.95,
+  "metalness": 0,
+  "sheen": 0.5,
+  "specular": 0.2,
+  "normal_scale": 0.85,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false,
+  "_note_carpet": "jagged matted fibres (texture_pass.py)"
+ },
+ {
+  "id": "tex_18_7997_crinkled-grey-nylon",
+  "file": "18_7997_crinkled-grey-nylon",
+  "label": "Crinkled grey nylon",
+  "cls": "fabric",
+  "profile": "fine",
+  "tile_cm": 25,
+  "roughness": 0.95,
+  "metalness": 0,
+  "sheen": 0.5,
+  "specular": 0.2,
+  "normal_scale": 0.5,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_8007_fine-grey-weave",
+  "file": "18_8007_fine-grey-weave",
+  "label": "Fine grey weave",
+  "cls": "weave",
+  "profile": "fine",
+  "tile_cm": 12,
+  "roughness": 0.8,
+  "metalness": 0,
+  "sheen": 0.3,
+  "specular": 0.3,
+  "normal_scale": 0.8,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_8013_black-matte-plastic",
+  "file": "18_8013_black-matte-plastic",
+  "label": "Black matte plastic",
+  "cls": "plastic",
+  "profile": "flat",
+  "tile_cm": 35,
+  "roughness": 0.5,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.5,
+  "normal_scale": 0.4,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": true
+ },
+ {
+  "id": "tex_18_8014_brown-corrugated-cardboard",
+  "file": "18_8014_brown-corrugated-cardboard",
+  "label": "Brown corrugated cardboard",
+  "cls": "board",
+  "profile": "flat",
+  "tile_cm": 40,
+  "roughness": 0.9,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 0.25,
+  "normal_scale": 0.1,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_8015_dark-linen-fabric",
+  "file": "18_8015_dark-linen-fabric",
+  "label": "Dark linen fabric",
+  "cls": "fabric",
+  "profile": "fine",
+  "tile_cm": 25,
+  "roughness": 0.95,
+  "metalness": 0,
+  "sheen": 0.5,
+  "specular": 0.2,
+  "normal_scale": 0.5,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_8017_pyramid-knurled-metal",
+  "file": "18_8017_pyramid-knurled-metal",
+  "label": "Pyramid knurled metal",
+  "cls": "metal",
+  "profile": "fine",
+  "tile_cm": 10,
+  "roughness": 0.42,
+  "metalness": 0.85,
+  "sheen": 0,
+  "specular": 1.0,
+  "normal_scale": 0.8,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_8018_rippled-dark-glass",
+  "file": "18_8018_rippled-dark-glass",
+  "label": "Rippled dark glass",
+  "cls": "glass",
+  "profile": "fine",
+  "tile_cm": 30,
+  "roughness": 0.12,
+  "metalness": 0,
+  "sheen": 0,
+  "specular": 1.0,
+  "normal_scale": 0.6,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": true
+ },
+ {
+  "id": "tex_18_8022_fine-metal-weave",
+  "file": "18_8022_fine-metal-weave",
+  "label": "Fine metal weave",
+  "cls": "weave",
+  "profile": "fine",
+  "tile_cm": 12,
+  "roughness": 0.8,
+  "metalness": 0,
+  "sheen": 0.3,
+  "specular": 0.3,
+  "normal_scale": 0.8,
+  "wear": [
+   "dust",
+   "smudge"
+  ],
+  "notile": false
+ },
+ {
+  "id": "tex_18_8023_dark-matte-metal",
+  "file": "18_8023_dark-matte-metal",
+  "label": "Dark matte metal",
+  "cls": "metal",
+  "profile": "fine",
+  "tile_cm": 40,
+  "roughness": 0.42,
+  "metalness": 0.85,
+  "sheen": 0,
+  "specular": 1.0,
+  "normal_scale": 0.8,
+  "wear": [
+   "dust",
+   "scratch",
+   "smudge"
+  ],
+  "notile": false
+ }
+]
