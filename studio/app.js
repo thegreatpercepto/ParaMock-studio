@@ -1955,6 +1955,12 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   const ACC = [61, 139, 255], HOT = [205, 230, 255];
   // the streak's profile across the ball's path (d = px from it): a narrow bright core, then wide, low shoulders, so
   // the dots right on the path shine and the ones beside it only glow (never near the core's brightness)
+  // the glow just ahead of a moving handle: dots within ~26 px of a point 14 px in front of it, in its direction of
+  // travel, brighten with its speed (a still handle lights nothing ahead)
+  const lead = (x0, y0, bx, by, mx, my, dt) => { const m = Math.hypot(mx, my); if (m < 0.5) return 0;
+    const v = Math.min(1, m / dt / 300), ax = bx + mx / m * 14, ay = by + my / m * 14, d = Math.hypot(x0 - ax, y0 - ay);
+    return d < 26 ? 0.55 * v * (1 - d / 26) ** 2 : 0; };
+  const FADE = 0.5; // s: how long a lit dot takes to fall to a third -- exponential, so it eases out
   const streak = (d) => 0.9 * Math.exp(-((d / 9) ** 2)) + 0.28 * Math.max(0, 1 - d / 64) ** 2;
   function litDot(c, x, y, g) { // a lit dot, round like the resting ones and on the same centre: its core brightens; a
     // faint ring round it makes it read a hair bigger
@@ -1980,10 +1986,10 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const dt = Math.min(0.05, Math.max(0.001, (now - M.t) / 1000)); M.t = now; const { n } = M; if (!n) return (M.run = 0);
     const sp = span(), on = ball.on, bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp;
     const px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = on ? bx : null; M.by = on ? by : null;
-    const decay = Math.exp(-dt / 0.32); let busy = on;
+    const decay = Math.exp(-dt / FADE); let busy = on;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
       let g = M.g[k] * decay;
-      if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
+      if (on) { g = Math.max(g, lead(x0, y0, bx, by, sx, sy, dt)); // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
         const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
         if (d < 64 && sl > 0.25) g = Math.max(g, streak(d)); } // a wide streak: full only on the path, its sides never near that
       M.g[k] = g < 0.004 ? 0 : g;
@@ -2209,10 +2215,11 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   function litTick(el, now) { // the 3 x 3 round the handle's path flash and grow, nearest the most; fades in ~0.3 s
     const L = litOf(el), w = el.clientWidth, h = el.clientHeight, dpr = devicePixelRatio || 1; if (!w) return (L.run = 0);
     const sx = Math.floor((w - 12) / 6), sy = Math.floor((h - 12) / 6); if (!L.g || L.w !== w || L.dpr !== dpr) { L.g = new Float32Array(49); L.w = w; L.dpr = dpr; L.cv.width = Math.round(w * dpr); L.cv.height = Math.round(h * dpr); }
-    const dt = Math.min(0.05, Math.max(0.001, (now - L.t) / 1000)); L.t = now; const decay = Math.exp(-dt / 0.32), on = FEEL.el === el;
+    const dt = Math.min(0.05, Math.max(0.001, (now - L.t) / 1000)); L.t = now; const decay = Math.exp(-dt / FADE), on = FEEL.el === el;
     const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = L.px ?? bx, py = L.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; L.px = on ? bx : null; L.py = on ? by : null;
     const c = L.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); let busy = on;
     for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const k = j * 7 + i, x0 = PAD.lo + i * sx, y0 = PAD.lo + j * sy; let g = L.g[k] * decay;
+      if (on) g = Math.max(g, lead(x0, y0, bx, by, mx, my, dt));
       if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 64) g = Math.max(g, streak(d)); }
       L.g[k] = g < 0.004 ? 0 : g; if (!L.g[k]) continue; busy = true; litDot(c, x0, y0, g); }
     L.run = busy ? requestAnimationFrame((t) => litTick(el, t)) : 0;
