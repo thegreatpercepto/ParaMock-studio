@@ -262,7 +262,7 @@
   .upanel.docked .uhandle { height: 22px; padding: 0 11px; } .upanel.docked .uhandle::before { left: 46px; } .upanel.docked .uhandle h2 { visibility: hidden; } /* mini: no title, just the grip (and the sound button) */
   .upanel.docked .xpad { width: 103px; height: 103px; margin: 0 0 4px; }
   .upanel.docked .xpad .uhint { padding: 0 8px; font-size: 11px; line-height: 14px; }
-  .upanel.docked .uslots { grid-template-columns: 103px; gap: 8px; } .upanel.docked .uslots .uax { display: none; }
+  .upanel.docked .uslots { grid-template-columns: 103px; gap: 8px; } .upanel.docked .uslot[data-slot="2"] { order: 1; } .upanel.docked .uslot[data-slot="1"] { order: 2; } .upanel.docked .uslot[data-slot="3"] { order: 3; } /* mini: grouped by axis, X, X, then Y, Y */ .upanel.docked .uslots .uax { display: none; }
   .upanel.docked .uslot { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px; } .upanel.docked .uslot .unm { font-size: 11px; }
   .xpad { position: relative; width: 238px; height: 238px; margin: 0 auto 17px; /* 17 + the 8 gap = 25 under the matrix, as at its sides (11 + 14) and top (the 25 px handle) */ background: transparent center / 100% 100% no-repeat; cursor: grab; touch-action: none; } /* 13 + 15 x 15: sixteen dots a side, 15 px apart, as on the panel's pads */
   .xpad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
