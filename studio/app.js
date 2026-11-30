@@ -2108,7 +2108,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // Web Audio on the spot (nothing to load); the speaker in the handle turns it off, remembered.
   let actx = null, lastTick = 0, cell = null, sound = true; try { sound = localStorage.getItem('upad:sound') !== '0'; } catch {}
   function tick(speed, vol = 1, after = 0) { // after: seconds from now, in the AUDIO clock (it keeps time while the page is busy)
-    if (!sound) return; const now = performance.now(); if (!after) { if (now - lastTick < 28) return; lastTick = now; } // at most ~35 a second
+    if (!sound) return; const now = performance.now(); if (!after) { if (now - lastTick < 22) return; lastTick = now; } // at most ~45 a second
     try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
       const t = actx.currentTime + after, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
       f.type = 'lowpass'; f.frequency.value = 4200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
@@ -2120,8 +2120,10 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   // letting go of a moving ball: the ball stops (the value is what you see), but the ticks run down like a wheel
   // coming to rest -- a few more, further apart and softer, scaled by how fast it was going
-  function tickTail(speed) { if (!sound || speed < 0.15) return; const n = Math.min(4, Math.round(speed * 4)); let at = 0;
-    for (let i = 1; i <= n; i++) { at += 45 * i * i ** 0.3; tick(speed / (i + 1), 0.7 / i, at / 1000); } } // all scheduled now: a busy render cannot hold them up
+  function tickTail(speed) { // like a train coming to a stop: it starts at the pace the handle had, and each gap grows
+    // by a steady factor (a smooth deceleration), quieter as it goes, until it is a slow, last few clicks
+    if (!sound || speed < 0.1) return; let iv = Math.min(0.12, Math.max(0.03, 1 / (speed * 40))), at = 0, vol = 0.8;
+    for (let i = 0; i < 12 && iv < 0.5; i++) { at += iv; tick(speed * 0.6 ** (i + 1), vol, at); iv *= 1.24; vol *= 0.86; } } // all scheduled now, in the audio clock
   function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
     if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
   const sBtn = $('uSound'), syncSound = () => { sBtn.setAttribute('aria-pressed', String(sound)); sBtn.dataset.tip = sound ? 'Sound on' : 'Sound off'; sBtn.setAttribute('aria-label', sound ? 'Turn the pad sound off' : 'Turn the pad sound on');
