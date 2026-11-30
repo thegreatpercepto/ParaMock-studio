@@ -1955,13 +1955,17 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   const M = { n: 0, w: 0, run: 0, bx: null, by: null, L: null };
   const ACC = [61, 139, 255], HOT = [228, 242, 255]; // hot: a neon, almost white blue
   const streak = (d) => Math.max(0, 1 - d / 29) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
+  // the exact render waits for the light to finish: it is the one thing that takes the page's whole attention, and a
+  // fade it interrupts stalls on its first frame (an animation only starts on the compositor once the page has drawn a
+  // frame). So on release the pad's fade plays out first, on an idle page, then the render begins.
+  const LIT = { until: 0 }, afterLight = (fn) => setTimeout(fn, Math.max(0, LIT.until - performance.now()) + 40);
   function lights(host, pts) { // pts: [[x, y], ...] dot centres in the pad (css px)
     host.querySelector(':scope > .ulit')?.remove(); const box = document.createElement('div'); box.className = 'ulit'; box.setAttribute('aria-hidden', 'true');
     const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; box.appendChild(d); return d; });
     host.appendChild(box); const g0 = new Float32Array(pts.length), t0 = new Float64Array(pts.length);
     return { hit(k, g) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own
       const now = performance.now(), dur = g > 0.6 ? 380 : 560, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
-      g0[k] = g; t0[k] = now; const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
+      g0[k] = g; t0[k] = now; LIT.until = Math.max(LIT.until, now + dur); const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
       els[k].getAnimations().forEach((x) => x.cancel());
       els[k].animate([{ opacity: e, transform: `scale(${s})` }, { opacity: 0, transform: 'scale(0.2)' }], { duration: dur, easing: 'cubic-bezier(.2, .65, .35, 1)' }); } };
   }
@@ -2085,7 +2089,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (rest) ball.x = [...ball.to];
     if (ball.x[0] !== ball.last?.[0] || ball.x[1] !== ball.last?.[1]) { ball.last = [...ball.x]; drive(ball.x); } // a still ball costs nothing
     ticker();
-    if (rest && !ball.held) { ball.on = false; ball.raf = 0; dot = ''; paint(); commit(); return; } // at rest and let go: the exact render
+    if (rest && !ball.held) { ball.on = false; ball.raf = 0; dot = ''; paint(); clearTimeout(ball.cq); ball.cq = afterLight(commit); return; } // at rest and let go: the light fades out, THEN the exact render
     ball.raf = requestAnimationFrame(roll);
   }
   // the ticker: a soft, warm tick each time the ball crosses a row or column of the matrix (every 15 px), so it ticks
@@ -2113,7 +2117,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     sBtn.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 3.5v-11L7 10z"/>${sound ? '<path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7.5a6.5 6.5 0 0 1 0 9"/>' : '<path d="M15.5 10l4 4M19.5 10l-4 4"/>'}</svg>`; };
   sBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a handle drag
   sBtn.onclick = () => { sound = !sound; try { localStorage.setItem('upad:sound', sound ? '1' : '0'); } catch {} syncSound(); if (sound) tick(0.3); }; syncSound();
-  const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held; dotsGo();
+  const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held; dotsGo(); clearTimeout(ball.cq); // taken again before the render began: it waits for this release
     if (!ball.on) { ball.on = true; ball.x = [0, 1].map((a) => { const p = prim(a); return p ? cl01(p.get()) : 0.5; }); ball.x0 = [...ball.x]; ball.base = C.map((c) => (usable(c) ? c.get() : 0)); ball.v = [0, 0]; ball.last = null; cell = null; }
     if (!ball.raf) { ball.t = performance.now(); ball.raf = requestAnimationFrame(roll); } };
   const cap = (fn, id) => { try { UP[fn](id); } catch {} };
@@ -2248,12 +2252,19 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.('aside .pad'); if (!el || fake.has(e) || e.button > 0 || !W) return;
+    if (heldRel) { clearTimeout(heldRel.t); heldRel = null; }
     e.stopImmediatePropagation(); e.preventDefault(); const [x, y] = ballAt(el); // the pad takes hold where its handle IS: no jump
     Object.assign(FEEL, { el, pid: e.pointerId, src: e, x, y, vx: 0, vy: 0, tx: e.clientX, ty: e.clientY, t: performance.now(), cell: null, dx: e.clientX, dy: e.clientY, moved: false });
     send(el, 'pointerdown', x, y, e); litGo(el); if (!FEEL.raf) FEEL.raf = requestAnimationFrame(feelRoll);
   }, true);
   document.addEventListener('pointermove', (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; e.stopImmediatePropagation(); FEEL.tx = e.clientX; FEEL.ty = e.clientY; if (Math.hypot(e.clientX - FEEL.dx, e.clientY - FEEL.dy) > 3) FEEL.moved = true; }, true);
-  const feelEnd = (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; cancelAnimationFrame(FEEL.raf); FEEL.raf = 0; const el = FEEL.el, tap = !FEEL.moved && e.type === 'pointerup'; FEEL.el = null; if (!tap) tickTail(Math.hypot(FEEL.vx, FEEL.vy) / (3 * (el.clientWidth || 100)));
+  // a small pad commits in its own 'lostpointercapture'; after a drag, hold that until the light has faded (the page
+  // stays responsive: the drag lock is lifted at once)
+  let heldRel = null;
+  document.addEventListener('lostpointercapture', (e) => { const el = e.target.closest?.('aside .pad'); if (!el || fake.has(e) || !FEEL.relMoved || FEEL.relEl !== el) return;
+    e.stopImmediatePropagation(); lockDrag(false); FEEL.relEl = null; clearTimeout(heldRel?.t);
+    heldRel = { el, t: afterLight(() => { heldRel = null; const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }) }; }, true);
+  const feelEnd = (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; cancelAnimationFrame(FEEL.raf); FEEL.raf = 0; const el = FEEL.el, tap = !FEEL.moved && e.type === 'pointerup'; FEEL.el = null; FEEL.relEl = el; FEEL.relMoved = !tap; if (!tap) tickTail(Math.hypot(FEEL.vx, FEEL.vy) / (3 * (el.clientWidth || 100)));
     // let go after a drag: the handle stays where it is and the pad's own release commits it. A tap: the value goes to
     // the tapped point, as it always did (the pad takes it, then commits)
     if (tap) setTimeout(() => { send(el, 'pointerdown', FEEL.tx, FEEL.ty, FEEL.src); const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }, 0); };
