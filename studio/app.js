@@ -1948,39 +1948,36 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
 {
   const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
   const STEP = 15, span = () => STEP * Math.floor((UP.clientWidth - 13) / STEP); // the panel pads' matrix: dots 15 px apart, as many as fit
-  // the matrix: drawn on a canvas so each dot can live a little. Where the ball has just passed, dots flash a bright
-  // blue and fade (~0.2 s); near the moving ball they lean away a touch (at most 2 px), and settle back exactly onto
-  // their whole-pixel places when it rests. At rest it is the panel pads' matrix, dot for dot.
+  // the matrix: drawn on a canvas so each dot can light up. Where the ball has just passed, dots flash a bright blue,
+  // grow to 3 px, and fade (~0.3 s). At rest it is the panel pads' matrix, dot for dot, on whole pixels.
   const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'); UP.prepend(cv);
-  const M = { n: 0, w: 0, dpr: 1, g: null, ox: null, oy: null, run: 0, t: 0, bx: null, by: null };
+  const M = { n: 0, w: 0, dpr: 1, g: null, run: 0, t: 0, bx: null, by: null };
   const ACC = [61, 139, 255], HOT = [205, 230, 255];
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
     if (w !== M.w || dpr !== M.dpr) { M.w = w; M.dpr = dpr; M.n = Math.floor((w - 13) / STEP) + 1; const N = M.n * M.n;
-      cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); M.g = new Float32Array(N); M.ox = new Float32Array(N); M.oy = new Float32Array(N); }
+      cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); M.g = new Float32Array(N); }
     drawDots();
   }
   function drawDots() {
     const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = 1 + g;
-      const x = PAD.lo + i * STEP + M.ox[k], y = PAD.lo + j * STEP + M.oy[k];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = g > 0.3 ? 3 : 1; // a lit dot grows to 3 px (odd sizes: still on whole pixels)
+      const x = PAD.lo + i * STEP, y = PAD.lo + j * STEP;
       cx2.fillStyle = g > 0.004 ? `rgb(${ACC.map((c, q) => Math.round(c + (HOT[q] - c) * g)).join(',')})` : 'rgb(61,139,255)';
       cx2.fillRect(x - s / 2, y - s / 2, s, s); }
   }
-  function dotsTick(now) { // one frame of trail + repulsion; keeps itself running until everything has settled
+  function dotsTick(now) { // one frame of the trail; keeps itself running until everything has settled
     const dt = Math.min(0.05, Math.max(0.001, (now - M.t) / 1000)); M.t = now; const { n } = M; if (!n) return (M.run = 0);
     const sp = span(), on = ball.on, bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp;
     const px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = on ? bx : null; M.by = on ? by : null;
-    const decay = Math.exp(-dt / 0.2), ease = 1 - Math.exp(-dt * 14); let busy = on;
+    const decay = Math.exp(-dt / 0.32); let busy = on;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
-      let g = M.g[k] * decay, tx = 0, ty = 0;
+      let g = M.g[k] * decay;
       if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
         const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
-        if (d < 9 && sl > 0.25) g = Math.max(g, 1 - d / 9);
-        const ex = x0 - bx, ey = y0 - by, e = Math.hypot(ex, ey); if (e > 0.01 && e < 34) { const f = 2 * (1 - e / 34) ** 2; tx = ex / e * f; ty = ey / e * f; } }
-      M.g[k] = g < 0.004 ? 0 : g; M.ox[k] += (tx - M.ox[k]) * ease; M.oy[k] += (ty - M.oy[k]) * ease;
-      if (Math.abs(M.ox[k]) < 0.02 && !tx) M.ox[k] = 0; if (Math.abs(M.oy[k]) < 0.02 && !ty) M.oy[k] = 0; // back exactly on the pixel
-      busy ||= M.g[k] > 0 || M.ox[k] !== 0 || M.oy[k] !== 0; }
+        if (d < 11 && sl > 0.25) g = Math.max(g, 1 - d / 22); }
+      M.g[k] = g < 0.004 ? 0 : g;
+      busy ||= M.g[k] > 0; }
     drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
   }
   const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) { M.t = performance.now(); M.run = requestAnimationFrame(dotsTick); } };
@@ -2109,7 +2106,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     lockDrag(true); cap('setPointerCapture', e.pointerId); aim(at(e), true); };
   UP.onpointermove = (e) => { if (UP.hasPointerCapture(e.pointerId)) aim(at(e), true); };
   UP.onpointerup = (e) => { if (UP.hasPointerCapture(e.pointerId)) cap('releasePointerCapture', e.pointerId); };
-  UP.onlostpointercapture = () => { lockDrag(false); if (ball.on) aim(ball.to, false); }; // glide to rest, then commit
+  UP.onlostpointercapture = () => { lockDrag(false); if (ball.on) { ball.to = [...ball.x]; ball.v = [0, 0]; ball.held = false; } }; // let go: the ball stops where it is (what you see is what you get), then commits
   UP.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
     const m = e.shiftKey ? 0.1 : 0.02, f = ball.on ? ball.to : C.map((c) => (usable(c) ? c.get() : 0.5)); aim([f[0] + d[0] * m, f[1] + d[1] * m], false); };
 

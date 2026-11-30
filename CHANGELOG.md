@@ -20,8 +20,8 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
   set and of the Spot backdrop on walled sets now follow the angle and height too, so their shadows on the wall move
   (before, only the dim key light moved, and nothing visible changed).
 - A colour in a universal pad slot opens the colour picker when you click its swatch.
-- Universal pad feel: the ball has a little weight (it eases after the pointer and glides to rest), dots it passes flash
-  bright blue and fade, nearby dots lean away a touch, and a soft tick sounds as it crosses each row or column (the
+- Universal pad feel: the ball has a little weight (it eases after the pointer and stops where it is when you let go), dots it
+  passes flash bright blue, grow and fade, and a soft tick sounds as it crosses each row or column (the
   speaker in the pad's handle turns it off). Snapped to the right-hand panel, the card sits in a notch that curves out
   into the panel (and into the top bar at the very top).
 - Start-up placeholders that slide into place, and the ParaMock icon.
