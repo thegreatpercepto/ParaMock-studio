@@ -259,6 +259,7 @@
   .unotch.atbottom { border-bottom-left-radius: 0; } .unotch.atbottom::after { display: none; }
   html:not(.upad) .unotch { display: none !important; } html.boot .unotch { opacity: 0; }
   .xpad canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .pad .plit { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .pad i { z-index: 1; } /* the lit dots of a small pad, under its handle */
   html.boot #upanel { opacity: 0; } html.boot.ready #upanel { opacity: 1; transition: opacity .175s var(--e-in) .225s; } /* fades in with the render */
   .uhandle { position: relative; display: flex; align-items: flex-start; height: 25px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
   .uhandle::before { content: ""; position: absolute; left: 128px; top: 6px; width: 32px; height: 4px; border-radius: 2px; background: var(--line-2); } /* the grip: centred on the 288 card */

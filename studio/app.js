@@ -1961,7 +1961,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   function drawDots() {
     const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = g > 0.62 ? 5 : g > 0.28 ? 3 : 1; // a lit dot grows to 3 or 5 px, the nearest the most (odd sizes: still on whole pixels)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = g > 0.45 ? 3 : 1; // only the nearest grow, to 3 px (odd sizes: still on whole pixels); the rest just brighten
       const x = PAD.lo + i * STEP, y = PAD.lo + j * STEP;
       cx2.fillStyle = g > 0.004 ? `rgb(${ACC.map((c, q) => Math.round(c + (HOT[q] - c) * g)).join(',')})` : 'rgb(61,139,255)';
       cx2.fillRect(x - s / 2, y - s / 2, s, s); }
@@ -1975,7 +1975,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       let g = M.g[k] * decay;
       if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
         const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
-        if (d < 24 && sl > 0.25) g = Math.max(g, 1 - d / 24); } // ~1.5 cells: the 3 x 3 dots round the ball, the nearest brightest
+        if (d < 38 && sl > 0.25) g = Math.max(g, 0.85 * (1 - d / 38) ** 1.5); } // ~2.5 cells, soft falloff: the dots round the ball, the nearest brightest
       M.g[k] = g < 0.004 ? 0 : g;
       busy ||= M.g[k] > 0; }
     drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
@@ -2083,15 +2083,21 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // faster as you move faster and stops when the ball rests -- the time picker's detent, quieter and lower. Made with
   // Web Audio on the spot (nothing to load); the speaker in the handle turns it off, remembered.
   let actx = null, lastTick = 0, cell = null, sound = true; try { sound = localStorage.getItem('upad:sound') !== '0'; } catch {}
-  function tick(speed) {
+  function tick(speed, vol = 1) {
     if (!sound) return; const now = performance.now(); if (now - lastTick < 28) return; lastTick = now; // at most ~35 a second
     try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
-      const t = actx.currentTime, o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(300 + Math.min(1, speed) * 60, t); o.frequency.exponentialRampToValueAtTime(170, t + 0.016); // low and warm, a touch higher when quick
-      f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 0.5; // no ring, no bright click
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.022); // dry: gone in ~20 ms
-      o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.03); } catch {}
+      const t = actx.currentTime, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
+      f.type = 'lowpass'; f.frequency.value = 1100; f.Q.value = 0.5; // no ring, no bright click
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
+      f.connect(g).connect(actx.destination);
+      // two tones: a low body and, a little quieter, one a fifth above it; both a touch higher when quick
+      for (const [f0, f1, lvl] of [[230 + q * 40, 130, 1], [345 + q * 60, 200, 0.45]]) { const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine';
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
   }
+  // letting go of a moving ball: the ball stops (the value is what you see), but the ticks run down like a wheel
+  // coming to rest -- a few more, further apart and softer, scaled by how fast it was going
+  function tickTail(speed) { if (!sound || speed < 0.15) return; const n = Math.min(4, Math.round(speed * 4)); let at = 0;
+    for (let i = 1; i <= n; i++) { at += 45 * i * i ** 0.3; setTimeout(() => { lastTick = 0; tick(speed / (i + 1), 0.7 / i); }, at); } }
   function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
     if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
   const sBtn = $('uSound'), syncSound = () => { sBtn.setAttribute('aria-pressed', String(sound)); sBtn.dataset.tip = sound ? 'Sound on' : 'Sound off'; sBtn.setAttribute('aria-label', sound ? 'Turn the pad sound off' : 'Turn the pad sound on');
@@ -2103,10 +2109,10 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (!ball.raf) { ball.t = performance.now(); ball.raf = requestAnimationFrame(roll); } };
   const cap = (fn, id) => { try { UP[fn](id); } catch {} };
   UP.onpointerdown = (e) => { if (e.button > 0 || !(usable(C[0]) || usable(C[1]))) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
-    lockDrag(true); cap('setPointerCapture', e.pointerId); aim(at(e), true); };
-  UP.onpointermove = (e) => { if (UP.hasPointerCapture(e.pointerId)) aim(at(e), true); };
+    lockDrag(true); cap('setPointerCapture', e.pointerId); ball.down = [e.clientX, e.clientY]; ball.moved = false; aim(at(e), true); };
+  UP.onpointermove = (e) => { if (!UP.hasPointerCapture(e.pointerId)) return; if (ball.down && Math.hypot(e.clientX - ball.down[0], e.clientY - ball.down[1]) > 3) ball.moved = true; aim(at(e), true); };
   UP.onpointerup = (e) => { if (UP.hasPointerCapture(e.pointerId)) cap('releasePointerCapture', e.pointerId); };
-  UP.onlostpointercapture = () => { lockDrag(false); if (ball.on) { ball.to = [...ball.x]; ball.v = [0, 0]; ball.held = false; } }; // let go: the ball stops where it is (what you see is what you get), then commits
+  UP.onlostpointercapture = () => { lockDrag(false); if (!ball.on) return; if (ball.moved) { tickTail(Math.hypot(ball.v[0], ball.v[1]) / 3); ball.to = [...ball.x]; ball.v = [0, 0]; } ball.held = false; }; // let go after a drag: the ball stops where it is (what you see is what you get); after a tap it glides to the tapped point; then it commits
   UP.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
     const m = e.shiftKey ? 0.1 : 0.02, f = ball.on ? ball.to : C.map((c) => (usable(c) ? c.get() : 0.5)); aim([f[0] + d[0] * m, f[1] + d[1] * m], false); };
 
@@ -2181,6 +2187,49 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // a colour in a slot: its swatch is a colour picker too, and it drives the panel's own picker (one pipeline, both in step)
   for (const t of ['input', 'change']) panel.addEventListener(t, (e) => { const k = e.target.dataset?.ucin; if (!k) return;
     const sw = document.querySelector(`[data-cin="${k}:pick"]`); sw.value = e.target.value; sw.dispatchEvent(new Event(t, { bubbles: true })); });
+  // ---------- every small pad in the right-hand panel feels the same as the universal pad: the handle has the same weight
+  // (it follows the pointer on the same spring and stops where it is on release), the dots round it light up and fade,
+  // and it ticks as it crosses the matrix. Done as a layer in front of each pad's own handlers: the pad still does
+  // exactly what it did, it is just fed the ball's eased position instead of the raw pointer.
+  const fake = new WeakSet(), FEEL = { el: null, pid: 0, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, raf: 0, t: 0, cell: null };
+  const send = (el, type, x, y, src) => { const e = new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: src.pointerId, pointerType: src.pointerType, isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: 1 }); fake.add(e); el.dispatchEvent(e); };
+  const ballAt = (el) => { const r = el.querySelector('i').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const lit = new Map(); // pad -> { cv, g, n, s, run, t, px, py }
+  function litOf(el) { let L = lit.get(el); if (L) return L; const cv = document.createElement('canvas'); cv.className = 'plit'; el.appendChild(cv); L = { cv, g: null, n: 7, s: 15, run: 0, t: 0, px: null, py: null }; lit.set(el, L); return L; }
+  function litTick(el, now) { // the 3 x 3 round the handle's path flash and grow, nearest the most; fades in ~0.3 s
+    const L = litOf(el), w = el.clientWidth, h = el.clientHeight, dpr = devicePixelRatio || 1; if (!w) return (L.run = 0);
+    const sx = Math.floor((w - 12) / 6), sy = Math.floor((h - 12) / 6); if (!L.g || L.w !== w || L.dpr !== dpr) { L.g = new Float32Array(49); L.w = w; L.dpr = dpr; L.cv.width = Math.round(w * dpr); L.cv.height = Math.round(h * dpr); }
+    const dt = Math.min(0.05, Math.max(0.001, (now - L.t) / 1000)); L.t = now; const decay = Math.exp(-dt / 0.32), on = FEEL.el === el;
+    const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = L.px ?? bx, py = L.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; L.px = on ? bx : null; L.py = on ? by : null;
+    const c = L.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); let busy = on, rad = 2.5 * sx;
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const k = j * 7 + i, x0 = PAD.lo + i * sx, y0 = PAD.lo + j * sy; let g = L.g[k] * decay;
+      if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < rad) g = Math.max(g, 0.85 * (1 - d / rad) ** 1.5); }
+      L.g[k] = g < 0.004 ? 0 : g; if (!L.g[k]) continue; busy = true; const s = g > 0.45 ? 3 : 1;
+      c.fillStyle = `rgb(${ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(',')})`; c.fillRect(x0 - s / 2, y0 - s / 2, s, s); }
+    L.run = busy ? requestAnimationFrame((t) => litTick(el, t)) : 0;
+  }
+  const litGo = (el) => { const L = litOf(el); if (!L.run && W) { L.t = performance.now(); L.run = requestAnimationFrame((t) => litTick(el, t)); } };
+  function feelRoll(now) {
+    const F = FEEL; if (!F.el) return (F.raf = 0); const dt = Math.min(0.05, Math.max(0.001, (now - F.t) / 1000)); F.t = now;
+    F.vx += (W * W * (F.tx - F.x) - 2 * W * F.vx) * dt; F.x += F.vx * dt; F.vy += (W * W * (F.ty - F.y) - 2 * W * F.vy) * dt; F.y += F.vy * dt;
+    send(F.el, 'pointermove', F.x, F.y, F.src);
+    const sx = Math.floor((F.el.clientWidth - 12) / 6) || 15, r = F.el.getBoundingClientRect(), cell = [Math.round((F.x - r.left) / sx), Math.round((F.y - r.top) / sx)];
+    if (F.cell && (cell[0] !== F.cell[0] || cell[1] !== F.cell[1])) tick(Math.hypot(F.vx, F.vy) / (3 * (F.el.clientWidth || 100))); F.cell = cell;
+    F.raf = requestAnimationFrame(feelRoll);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('aside .pad'); if (!el || fake.has(e) || e.button > 0 || !W) return;
+    e.stopImmediatePropagation(); e.preventDefault(); const [x, y] = ballAt(el); // the pad takes hold where its handle IS: no jump
+    Object.assign(FEEL, { el, pid: e.pointerId, src: e, x, y, vx: 0, vy: 0, tx: e.clientX, ty: e.clientY, t: performance.now(), cell: null, dx: e.clientX, dy: e.clientY, moved: false });
+    send(el, 'pointerdown', x, y, e); litGo(el); if (!FEEL.raf) FEEL.raf = requestAnimationFrame(feelRoll);
+  }, true);
+  document.addEventListener('pointermove', (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; e.stopImmediatePropagation(); FEEL.tx = e.clientX; FEEL.ty = e.clientY; if (Math.hypot(e.clientX - FEEL.dx, e.clientY - FEEL.dy) > 3) FEEL.moved = true; }, true);
+  const feelEnd = (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; cancelAnimationFrame(FEEL.raf); FEEL.raf = 0; const el = FEEL.el, tap = !FEEL.moved && e.type === 'pointerup'; FEEL.el = null; if (!tap) tickTail(Math.hypot(FEEL.vx, FEEL.vy) / (3 * (el.clientWidth || 100)));
+    // let go after a drag: the handle stays where it is and the pad's own release commits it. A tap: the value goes to
+    // the tapped point, as it always did (the pad takes it, then commits)
+    if (tap) setTimeout(() => { send(el, 'pointerdown', FEEL.tx, FEEL.ty, FEEL.src); const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }, 0); };
+  document.addEventListener('pointerup', feelEnd, true); document.addEventListener('pointercancel', feelEnd, true);
+  // the universal pad's ball uses the same dot light (its canvas) and tick; nothing more to share
   // show / hide the panel (remembered); the frame refits to the space left
   const btn = $('upadBtn'), setOpen = (on) => { document.documentElement.classList.toggle('upad', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('upad:open', on ? '1' : '0'); } catch {} if (on) { place0(); grid(); dot = ''; } };
   btn.onclick = () => setOpen(!document.documentElement.classList.contains('upad'));
