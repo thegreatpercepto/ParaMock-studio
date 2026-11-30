@@ -118,7 +118,7 @@ state.views = []; state.viewId = null; // saved camera views (dock), and which o
 state.sceneSize = 100; // Scene size, percent: the set's scale around the object (the object never changes size)
 const BASE_STATE = JSON.parse(JSON.stringify(state));
 let gyroPose = null; // the live pose while a phone is connected and moving (never written to state until Capture)
-const LENS0 = { grainK: 1, gsize: GRAIN_S0, grough: 0, vig: 0, ca: 0, dist: 0, keep: false }; // Camera defaults: house grain (size and roughness at the house look) // pristine defaults (the default Looks build on it)
+const LENS0 = { grainK: 1, gsize: GRAIN_S0, grough: 0, vig: 0, ca: 0, dist: 0, keep: false, pol: 0 }; // Camera defaults: house grain (size and roughness at the house look) // pristine defaults (the default Looks build on it)
 
 // ---------- save state: autosaved every 2 s (and on leave / error / GPU loss), Save button, restored on load ----------
 // The artwork file lives in IndexedDB (too big for localStorage). A boot counter skips the restore after two starts
@@ -550,8 +550,20 @@ function disposeScene(s) {
 
 const noBackdrop = () => state.backdrop === 'transparent';
 const plateOn = () => !noBackdrop() && backdropShows(state.scene, state.shot, state.backdrop); // top view + walled scenes: the set fills the frame
-const buildObj = (w, h, detail = 'preview') => objectScene(renderer, { detail, surf: state.surf, focal: +state.focal || 50, object: state.object, shot: state.shot, look: eff(), scene: state.scene, surface: state.surface, cutout: noBackdrop(), image: state.image, aspect: w / h, tune: state.tune, panel: state.panel, paper: state.paper, debris: state.debris, texSize: state.texSize, view: state.view, pose: gyroPose || state.pose, sceneScale: (state.sceneSize || 100) / 100, focusAt: state.focus, aperture: state.aperture, glass: state.glass, backdrop: noBackdrop() ? null : state.backdrop, spot: state.spot, overscan: ovs(), bgTint: state.bgTint, setTint: state.setTint });
-const buildBg = (w, h) => (!plateOn() ? null : backdropScene(renderer, { kind: state.backdrop, ty: SHOTS[state.shot].plateTy, aspect: w / h, look: eff(), tune: state.tune, surf: state.surf, tint: state.bgTint, spot: state.spot, overscan: ovs() }));
+// polarizer (Camera): a circular polarizing filter. It removes the glare a NON-metal reflects -- the shine on glass,
+// lacquer, plastic, paint, gloss paper, a wet or coated surface -- so colours underneath read deeper and the phone's
+// cover glass stops mirroring the room; metal reflections are not polarized and stay as they are, and nothing that
+// emits light (the design on the screen) changes. Done on the materials (their specular and clear-coat layers), so the
+// preview and the export agree. At full strength it keeps ~15% of the glare, as a real filter does at its best angle.
+const polBase = new WeakMap();
+function polarize(s) { if (!s?.scene) return s; const f = 1 - 0.85 * (+state.lens?.pol || 0), seen = new Set();
+  s.scene.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) { if (!mt || seen.has(mt) || !('metalness' in mt) || mt.userData?.art) continue; seen.add(mt);
+    let b = polBase.get(mt); if (!b) { b = { si: mt.specularIntensity, cc: mt.clearcoat, sh: mt.sheen }; polBase.set(mt, b); }
+    const k = mt.metalness >= 0.5 ? 1 : f; // metals keep their reflections
+    if (b.si !== undefined) mt.specularIntensity = b.si * k; if (b.cc) mt.clearcoat = b.cc * k; if (b.sh) mt.sheen = b.sh * k; } });
+  return s; }
+const buildObj = (w, h, detail = 'preview') => polarize(objectScene(renderer, { detail, surf: state.surf, focal: +state.focal || 50, object: state.object, shot: state.shot, look: eff(), scene: state.scene, surface: state.surface, cutout: noBackdrop(), image: state.image, aspect: w / h, tune: state.tune, panel: state.panel, paper: state.paper, debris: state.debris, texSize: state.texSize, view: state.view, pose: gyroPose || state.pose, sceneScale: (state.sceneSize || 100) / 100, focusAt: state.focus, aperture: state.aperture, glass: state.glass, backdrop: noBackdrop() ? null : state.backdrop, spot: state.spot, overscan: ovs(), bgTint: state.bgTint, setTint: state.setTint }));
+const buildBg = (w, h) => (!plateOn() ? null : backdropScene(renderer, { kind: state.backdrop, ty: SHOTS[state.shot].plateTy, aspect: w / h, look: eff(), tune: state.tune, surf: state.surf, tint: state.bgTint, spot: state.spot, overscan: ovs() }).then(polarize));
 
 // Glass refracts what is behind it, so for glass items the backdrop plate is accumulated FIRST and
 // set as the scene background: the transmission pass then sees the real backdrop, not empty alpha.
@@ -1008,6 +1020,9 @@ for (const [k, [min, max, step]] of Object.entries(LENS)) {
   el.oninput = () => { state.lens[k] = +el.value; display.uniforms[k].value = +el.value; if (k === 'dist') syncKeep(); }; // a display-only change: no re-render
   if (k === 'dist') el.onchange = () => { const v = ovs(); if (v !== display.uniforms.ov.value) { display.uniforms.ov.value = v; rebuild({ obj: true, bg: true }); } }; // overscan follows the distortion
 }
+{ const el = $('l-pol'); el.value = state.lens.pol || 0; // polarizer: live on the preview while held, exact on release
+  el.oninput = () => { if (+el.value === (state.lens.pol || 0)) return; state.lens.pol = +el.value; polarize(objS); polarize(bgS); liveDrag(); };
+  el.onchange = () => liveRelease(); }
 { const el = $('spotSize'); Object.assign(el, { min: 0.4, max: 2.5, step: 0.05, value: state.spot });
   el.oninput = () => { state.spot = +el.value; }; el.onchange = () => rebuild({ obj: true, bg: true }); }
 { const el = $('sceneSize'); el.value = state.sceneSize; el.oninput = () => { state.sceneSize = +el.value; }; el.onchange = () => rebuild({ obj: true, bg: true }); }
@@ -1555,7 +1570,7 @@ function applyState(s) {
   for (const id of ['look', 'scene', 'backdrop', 'fmt', 'quality', 'glass', 'lensMm']) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.key === String(state[id === 'lensMm' ? 'focal' : id])));
   syncRail(); surfCat = catOf(state.surface); buildSurfaces(); syncWear();
   for (const b of $('wear').children) b.setAttribute('aria-pressed', String(!!state.debris[b.dataset.k])); $('w-amount').value = state.debris.amount;
-  for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; }
+  for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; } $('l-pol').value = state.lens.pol || 0; paintRange($('l-pol'));
   $('l-keep').checked = !!state.lens.keep; syncKeep(); display.uniforms.ov.value = ovs();
   apEl.value = state.aperture; $('spotSize').value = state.spot; $('sceneSize').value = state.sceneSize ?? 100; paintRange($('sceneSize')); $('texSize').value = TEX_STEPS.indexOf(state.texSize); syncTexSize();
   syncColor();

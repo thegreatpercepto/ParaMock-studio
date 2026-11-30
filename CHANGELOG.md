@@ -17,6 +17,8 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
   top bar shows or hides it.
 - Universal pad: four slots in two columns, X and Y; both slots in a column follow the handle's axis. Holding a slotted
   icon over another slot shows the swap before you let go.
+- Camera: a polarizer with a strength slider. It removes the glare non-metals reflect (glass, lacquer, plastic, paint,
+  gloss paper); metal reflections and the screen's design are unaffected. Preview and export match.
 - Texture size (Surface) is three buttons, Small, Medium and Big, like Detail's grain styles, instead of a three-step slider.
 - Light: the angle goes all the way round (−180° to 180°) and the height from 5° to 88°. The projector spots of the Pedestal
   set and of the Spot backdrop on walled sets now follow the angle and height too, so their shadows on the wall move

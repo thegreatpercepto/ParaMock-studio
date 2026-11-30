@@ -82,7 +82,8 @@ One click loads a copy, so your edits never change the look itself. Save what yo
 and gloss on a pad, and how worn it looks (dust, scratches, smudges). Add your own surfaces from a photo with the + tile.
 
 **Camera:** lenses from 18 to 200 mm, depth of field with a focus point you pick in the scene, film grain (amount, size
-and roughness), vignette, colour fringing, diffusion and lens distortion.
+and roughness), vignette, colour fringing, diffusion, a polarizer and lens distortion. The polarizer takes the glare off
+glass, lacquer, plastic and paint (not metal, and not the design on the screen), as a real circular polarizer does.
 
 ### Saved views
 
