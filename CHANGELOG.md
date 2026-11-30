@@ -10,6 +10,7 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
 - Your own textures and 3D relief surfaces made in the browser, kept in this browser.
 - Looks kept in the browser on the web.
 - 44 built-in looks (studio/looks.json), added to every browser; a built-in look you delete stays deleted.
+- The studio opens on the Brass Ripple, Low Key look the first time (or whenever nothing is autosaved).
 - Start-up placeholders that slide into place, and the ParaMock icon.
 - README: a short summary of what ParaMock offers, checked against the app.
 
