@@ -2061,7 +2061,6 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     s.querySelector('.uval').textContent = c ? c.text() : '';
     s.setAttribute('aria-label', AXN[axOf(i)] + ' slot ' + (i < 2 ? 1 : 2) + ': ' + (c ? c.label : 'empty'));
     if (c) s.dataset.tip = c.label; else delete s.dataset.tip;
-    if (pop) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
     shown[i] = '';
   }
   function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
@@ -2156,7 +2155,11 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   document.addEventListener('pointerdown', (e) => {
     if (!document.documentElement.classList.contains('upad')) return;
-    const sl = e.target.closest?.('.uslot'); if (sl) { const i = +sl.dataset.slot; if (C[i] && !e.target.closest('input')) start(e, ids[i], i, sl, C[i].icon()); return; } // a filled slot picks up anywhere but its colour picker
+    const sl = e.target.closest?.('.uslot'); if (sl) { const i = +sl.dataset.slot; if (!C[i]) return;
+      // a colour's swatch is also its picker: grabbing it and moving picks the colour up (the swatch is the icon you
+      // carry); a plain click still opens the picker
+      if (e.target.closest('input')) { if (e.button > 0) return; pick = { id: ids[i], from: i, srcEl: sl, html: C[i].icon(), x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, soft: true }; return; }
+      start(e, ids[i], i, sl, C[i].icon()); return; } // a filled slot picks up anywhere
     if (!e.target.closest?.('aside')) return;
     const t = e.target.closest('.csw') || e.target.closest('svg'); if (!t) return;
     const id = idOf(t); if (!id) return; const c = chan(id); if (!c) return;
@@ -2171,7 +2174,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       document.body.classList.add('icondrag'); lockDrag(true); hideTip?.();
       if (pick.from >= 0) slots[pick.from].classList.add('from'); else pick.srcEl.classList.add('srcdrag'); }
     e.preventDefault();
-    pick.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) scale(1.08)`;
+    pick.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; // at its own size: the icon never grows or shrinks on the way
     const s = slotAt(e.clientX, e.clientY); for (const o of slots) o.classList.toggle('over', o === s);
     pick.ghost.classList.toggle('out', !s && pick.from >= 0);
     if (pick.from >= 0) { const to = s && s !== slots[pick.from] ? +s.dataset.slot : -1; if (to !== (preview?.to ?? -1)) showPreview(pick.from, to); }

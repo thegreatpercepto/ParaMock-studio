@@ -288,10 +288,8 @@
   body.icondrag .uslot.over { background: var(--accent-tint); } /* the slot under the icon: a fill, never a stroke */
   body.icondrag .uslot.over .unm { color: var(--fg); }
   .uslot.from .uic { opacity: .25; }
-  .uslot.pop .uic { animation: upop var(--t-state) var(--e-state); }
-  @keyframes upop { from { transform: scale(1.35); } to { transform: scale(1); } }
-  .ucsw { width: 14px; height: 14px; border-radius: 3px; background: var(--c, #fff); }
-  .ucsw.off { background: var(--raise-2); }
+  .ucsw { width: 16px; height: 16px; border-radius: 2px; background: var(--c, #fff); }
+  .ucsw.off { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3); } /* the same swatch as the panel's, same size, at every step of a drag */
   .ucsw { position: relative; cursor: pointer; } .ucsw input { position: absolute; left: -5px; top: -5px; width: 24px; height: 24px; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; } /* 24 px hit area, like the panel's swatches */
   .ucsw:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* every slider's icon in the right-hand panel can be picked up: an open hand on hover */
