@@ -2,19 +2,26 @@
 
 # ParaMock
 
-Photoreal product mockups in a 3D studio, in your browser. Put your design on a phone, a panel, a poster or packaging,
+Photoreal product mockups in a 3D studio, in your browser. Put your design on a phone, a panel, a poster, a frame or packaging,
 set it on a plinth, table, niche or seamless backdrop, light it, frame it, and export a graded PNG.
 
-
+- **A texture library built in:** 27 photo materials made from real photographs (woods, metals, fabrics, leathers, card)
+  and nearly 30 sculpted relief surfaces, with 18 finishes for the object itself. Add your own from any photo.
+- **Ready-made scenes to start from:** 44 built-in looks, each a complete setup of set, surface, light, lens and format.
+  Pick one, change anything, and save it as your own.
+- **Works offline:** three.js, the fonts and every texture ship with the app, and nothing is fetched from anywhere else.
+  The Mac app and a local copy run with no internet connection.
+- **Private:** your designs and exports stay on your device.
 
 ## What it does
 
-- **Objects:** iPhone, a virtual panel for any flat design, a 50 × 70 cm paper poster (stock, crumples, curls, folds), packaging.
+- **Objects:** iPhone 18 Pro and the foldable iPhone Duo, a virtual panel for any flat design, a 50 × 70 cm paper poster
+  (stock, crumples, curls, folds), a picture frame, a business card, and packaging: box, mailer box, jar and cream jar.
 - **Sets and surfaces:** plinth, table, niche, pedestal, shelf and a seamless studio, with sculpted relief surfaces and photo materials.
 - **Your own textures:** turn a photo into a tileable material, or into a 3D relief surface for the studio. Made on your device.
-- **Light, camera, lens:** a studio light rig, focal lengths, depth of field, lens distortion, colour fringing, vignette, film grain.
-- **Looks:** save a whole setup and come back to it.
-- **Export:** up to 3600 × 2700 px PNG, with the house colour grade. Your design keeps its exact hue and saturation.
+- **Light, camera, lens:** a studio light rig, focal lengths from 18 to 200 mm, depth of field, lens distortion, colour fringing, vignette, film grain.
+- **Looks:** 44 built-in looks to start from; save any setup as your own and come back to it.
+- **Export:** PNG in 16:9, 4:3 or 1:1, up to 3840 × 2160, 3600 × 2700 or 3200 × 3200 px, with the house colour grade. Your design keeps its exact hue and saturation.
 
 ## Web version and Mac app
 
@@ -29,7 +36,7 @@ Everything runs on your device. Nothing you make is uploaded.
 | Connect device (steer with an iPhone) | later | ✓ |
 | Lab effects | later | ✓ |
 
-Clearing your browser's site data removes the Looks and textures kept by the web version.
+Clearing your browser's site data removes the Looks and textures you made in the web version. The built-in looks come back.
 
 ## Run it locally
 
@@ -53,7 +60,8 @@ HEIC photos (from an iPhone) can be read by Safari only; elsewhere, save them as
 ## Project layout
 
 ```text
-studio/        the app: index.html, app.js (UI), core.js (scenes), develop.js (export grade), texture-import.js
+studio/        the app: index.html, app.js (UI), core.js (scenes), develop.js (export grade), texture-import.js,
+               looks.json (the built-in looks), server.py (the Mac app's local server)
 studio/tex/    textures, relief thumbnails, photo materials
 pipeline/      Python: the export grade (grade.py, develop.py), texture tools, icon generator
 build/         the Mac app (launcher, Info.plist, icon, build script)
