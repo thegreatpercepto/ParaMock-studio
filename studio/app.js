@@ -2107,11 +2107,11 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (!sound) return; const now = performance.now(); if (now - lastTick < 28) return; lastTick = now; // at most ~35 a second
     try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
       const t = actx.currentTime, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
-      f.type = 'lowpass'; f.frequency.value = 2200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
+      f.type = 'lowpass'; f.frequency.value = 4200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
       f.connect(g).connect(actx.destination);
       const b0 = 330 + q * 50, b1 = 210; // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
-      for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14]]) { const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine';
+      for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14], [6, 0.1]]) { // + a high overtone (~2 kHz) on top, for a little sparkle const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine';
         o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
   }
   // letting go of a moving ball: the ball stops (the value is what you see), but the ticks run down like a wheel
