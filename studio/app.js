@@ -2052,7 +2052,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const s = slots[i];
     s.classList.toggle('empty', !c); s.classList.toggle('idle', !!c && !usable(c));
     s.querySelector('.uic').innerHTML = c ? c.icon() : '';
-    s.querySelector('.unm').textContent = c ? '' : 'Drag here';
+    s.querySelector('.unm').textContent = c ? '' : panel.classList.contains('docked') ? 'Drag ' + AXN[axOf(i)] : 'Drag here'; // docked, the slots are one column: each says its axis
     s.querySelector('.uval').textContent = c ? c.text() : '';
     s.setAttribute('aria-label', AXN[axOf(i)] + ' slot ' + (i < 2 ? 1 : 2) + ': ' + (c ? c.label : 'empty'));
     if (c) s.dataset.tip = c.label; else delete s.dataset.tip;
@@ -2209,26 +2209,37 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   let pos = { snapX: true, snapY: true, x: 0, y: 0 }; try { Object.assign(pos, JSON.parse(localStorage.getItem('upad:pos') || '{}')); } catch {}
   function bounds() { const m = document.querySelector('main').getBoundingClientRect(), a = aside.getBoundingClientRect();
     return { l: Math.round(m.left) + GAP, t: Math.round(m.top) + GAP, r: Math.round(a.left) - GAP, b: Math.round(m.bottom) - GAP, sx: Math.round(a.left) - GAP - panel.offsetWidth, sy: Math.round(a.top) + GAP }; }
-  const notch = $('uNotch');
-  function put(x, y, snap) { const B = bounds(), w = panel.offsetWidth, h = panel.offsetHeight, by = B.b - h; // by: resting on the bottom
+  // docked: drop the card on the right-hand panel and it becomes a mini pad there, the size of the panel's own pads
+  // (103 px, 7 x 7 dots), its slots stacked under it; pull it out by its handle and it grows back into the floating card
+  const dock = document.createElement('div'); dock.className = 'udock'; aside.querySelector('.scroll').prepend(dock);
+  function setDocked(on) { pos.docked = on; panel.classList.toggle('docked', on); (on ? dock : document.body).appendChild(panel); dock.hidden = !on;
+    if (on) { panel.style.left = panel.style.top = ''; panel.classList.add('placed'); } for (let k = 0; k < NS; k++) paintSlot(k); }
+  function put(x, y, snap) { if (pos.docked) return; const B = bounds(), w = panel.offsetWidth, h = panel.offsetHeight, by = B.b - h; // by: resting on the bottom
     if (snap) { pos.snapX = Math.abs(x - B.sx) <= MAG; pos.snapY = Math.abs(y - B.sy) <= MAG ? true : Math.abs(y - by) <= MAG ? 'bottom' : false; }
     if (pos.snapX) x = B.sx; if (pos.snapY === true) y = B.sy; else if (pos.snapY === 'bottom') y = by;
     x = Math.round(Math.min(Math.max(x, B.l), B.r - w)); y = Math.round(Math.min(Math.max(y, B.t), Math.max(B.t, by)));
     const dp = devicePixelRatio || 1; x = Math.round(x * dp) / dp; y = Math.round(y * dp) / dp; // on whole DEVICE pixels, at any scale
     // placed with left / top, not a transform: a transformed (or fixed) card is drawn in its own compositor layer, and
     // on a Retina screen that resampled the matrix -- its dots came out softer than the panel pads'
-    pos.x = x; pos.y = y; panel.style.left = x + 'px'; panel.style.top = y + 'px'; panel.classList.add('placed');
-    const on = !!pos.snapX && x === B.sx; panel.classList.toggle('snapped', on); notch.classList.toggle('on', on);
-    if (on) { const top = y - GAP, bot = y + h + GAP; Object.assign(notch.style, { left: x - GAP + 'px', top: top + 'px', width: w + 2 * GAP + 'px', height: bot - top + 'px' });
-      notch.classList.toggle('attop', top <= B.t - GAP); notch.classList.toggle('atbottom', bot >= B.b + GAP); } }
+    pos.x = x; pos.y = y; panel.style.left = x + 'px'; panel.style.top = y + 'px'; panel.classList.add('placed'); }
   const place0 = () => requestAnimationFrame(() => put(pos.x, pos.y, false));
+  setDocked(!!pos.docked);
   addEventListener('resize', place0); new ResizeObserver(place0).observe(document.querySelector('main')); place0();
-  { let g = null;
-    handle.addEventListener('pointerdown', (e) => { if (e.button > 0) return; e.preventDefault(); g = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, id: e.pointerId }; handle.setPointerCapture(e.pointerId); panel.classList.add('moving'); lockDrag(true); hideTip?.(); });
-    handle.addEventListener('pointermove', (e) => { if (g && e.pointerId === g.id) put(e.clientX - g.dx, e.clientY - g.dy, true); });
-    const drop = () => { if (!g) return; g = null; panel.classList.remove('moving'); lockDrag(false); try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} };
-    handle.addEventListener('pointerup', drop); handle.addEventListener('lostpointercapture', drop);
-    handle.addEventListener('dblclick', () => { pos.snapX = pos.snapY = true; put(0, 0, false); try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} }); } // double-click: back against the panel
+  { let g = null; const overAside = (e) => { const r = aside.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    const savePos = () => { try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} };
+    handle.addEventListener('pointerdown', (e) => { if (e.button > 0 || e.target.closest('button')) return; e.preventDefault();
+      g = { dx: e.clientX - (pos.docked ? 0 : pos.x), dy: e.clientY - (pos.docked ? 0 : pos.y), id: e.pointerId, docked: !!pos.docked, x0: e.clientX };
+      handle.setPointerCapture(e.pointerId); panel.classList.add('moving'); lockDrag(true); hideTip?.(); });
+    handle.addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id) return;
+      if (pos.docked) { // pulled out of the panel (past its edge): it grows back into the floating card, under the pointer
+        if (e.clientX > aside.getBoundingClientRect().left - 24) return;
+        setDocked(false); handle.setPointerCapture(g.id); g.dx = 140; g.dy = 12; pos.snapX = pos.snapY = false; }
+      put(e.clientX - g.dx, e.clientY - g.dy, true); aside.classList.toggle('udrop', !pos.docked && overAside(e)); });
+    const drop = (e) => { if (!g) return; const over = e && e.type === 'pointerup' && overAside(e) && !pos.docked; g = null; panel.classList.remove('moving'); lockDrag(false); aside.classList.remove('udrop');
+      if (over) setDocked(true); // let go over the panel: it docks there, minified
+      savePos(); };
+    handle.addEventListener('pointerup', drop); handle.addEventListener('lostpointercapture', () => { if (g && handle.hasPointerCapture(g.id)) return; drop(null); }); // (moving the card between panel and page drops the capture: it is taken again at once)
+    handle.addEventListener('dblclick', () => { if (pos.docked) return; pos.snapX = pos.snapY = true; put(0, 0, false); savePos(); }); } // double-click: back against the panel
   // a colour in a slot: its swatch is a colour picker too, and it drives the panel's own picker (one pipeline, both in step)
   for (const t of ['input', 'change']) panel.addEventListener(t, (e) => { const k = e.target.dataset?.ucin; if (!k) return;
     const sw = document.querySelector(`[data-cin="${k}:pick"]`); sw.value = e.target.value; sw.dispatchEvent(new Event(t, { bubbles: true })); });

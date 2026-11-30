@@ -52,7 +52,9 @@ saturation and brightness in the Color panel.
 
 A larger square pad floats over the render, as wide as the right-hand panel, with the same dot grid as the panel's pads
 (more dots, same spacing) and four slots under it in two columns, X (left-right) and Y (up-down). Drag it by its handle anywhere over the render;
-near the right-hand panel it snaps against it (double-click the handle to send it back).
+near the right-hand panel it snaps against it (double-click the handle to send it back). Let go of it over the
+right-hand panel and it docks there as a mini pad, the size of the panel's own pads, with its slots stacked under it;
+pull it out by its handle and it grows back into the floating card.
 Drag the icon of any slider in the panel (Position, Scene size, Grain, Gloss, Light, Camera) or a colour
 swatch into a slot, and the pad drives that value. The panel follows the pad and the pad follows the panel. Two parameters in one
 column move together, each from where it was. Drag a slotted icon over another slot and the two trade places as you
