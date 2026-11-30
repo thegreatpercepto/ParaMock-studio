@@ -24,8 +24,8 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
 - A colour in a universal pad slot opens the colour picker when you click its swatch.
 - Universal pad feel: the ball has a little weight (it eases after the pointer and stops where it is when you let go), dots it
   passes flash bright blue, grow and fade, and a soft tick sounds as it crosses each row or column (the
-  speaker in the pad's handle turns it off). Dropped on the right-hand panel, the pad docks there as a mini pad (slots
-  stacked); pulled out, it grows back into the floating card. The small pads in the right-hand panel move, light up and tick
+  speaker in the pad's handle turns it off). Stuck to the right-hand panel's edge, the pad shrinks to a mini pad (slots
+  stacked); pulled away, it grows back into the big card. The small pads in the right-hand panel move, light up and tick
   the same way; a tap still sets a pad at the tapped point.
 - Start-up placeholders that slide into place, and the ParaMock icon.
 - README: a short summary of what ParaMock offers, checked against the app.
