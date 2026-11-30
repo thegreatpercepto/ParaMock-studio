@@ -1958,7 +1958,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // one channel per control: a value 0..1, how to set it while dragging, how to commit it on release, and its readout
   function chan(id) {
     const [kind, k] = id.split(':');
-    if (kind === 'r') { const r = $(k); if (!r || r.hidden) return null; // a hidden range (texture size: three buttons) is not a slider const src = r.closest('.sl, .texsz');
+    if (kind === 'r') { const r = $(k); if (!r || r.hidden) return null; const src = r.closest('.sl'); // a hidden range (texture size: three buttons) is not a slider
       // pose and aperture commit through the live pipeline (their 'change' is a liveRelease); the rest rebuild on 'change'
       const live = k.startsWith('pose-') || k === 't-aperture';
       return { id, src, label: tipOf(r) || r.getAttribute('aria-label'), icon: () => src.querySelector('svg')?.outerHTML || '',
