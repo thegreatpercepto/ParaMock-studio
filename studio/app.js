@@ -1968,7 +1968,12 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       const now = performance.now(), dur = g > 0.6 ? 800 : 1150, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
       g0[k] = g; t0[k] = now; LIT.until = Math.max(LIT.until, now + dur); const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
       els[k].getAnimations().forEach((x) => x.cancel());
-      els[k].animate([{ opacity: e, transform: `scale(${s})` }, { opacity: 0, transform: 'scale(0.2)' }], { duration: dur, easing: 'cubic-bezier(.2, .65, .35, 1)' }); } };
+      // the fade, and at the end of the tail a tiny twinkle: one last soft flicker as it goes out (a little later or
+      // sooner per dot, so the tail sparkles rather than blinks). Opacity and scale only: the compositor plays it all.
+      const tw = 0.74 + Math.random() * 0.1, lo = Math.max(0.03, e * 0.12), hi = Math.max(0.12, e * 0.42);
+      els[k].animate(e > 0.25 ? [{ opacity: e, transform: `scale(${s})`, easing: 'cubic-bezier(.2, .65, .35, 1)' }, { offset: tw, opacity: lo, transform: 'scale(0.3)' },
+        { offset: tw + 0.06, opacity: hi, transform: 'scale(0.42)' }, { offset: tw + 0.14, opacity: lo * 0.5, transform: 'scale(0.26)' }, { opacity: 0, transform: 'scale(0.2)' }]
+        : [{ opacity: e, transform: `scale(${s})` }, { opacity: 0, transform: 'scale(0.2)' }], { duration: dur, easing: e > 0.25 ? 'linear' : 'cubic-bezier(.2, .65, .35, 1)' }); } };
   }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
