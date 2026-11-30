@@ -244,13 +244,13 @@
      right-hand panel it snaps to it. One big XY pad with the SAME dot matrix as the panel's pads (15 px apart, just more
      dots) and two slots; drag any slider's icon from the panel into a slot and the pad drives that value, both ways ---------- */
   html:not(.upad) #upanel { display: none; }
-  .upanel { position: fixed; z-index: 20; left: 0; top: 0; width: 288px; padding: 0 11px 11px; border-radius: 19px; background: #0b0b0c; box-shadow: 0 12px 32px -8px rgba(0,0,0,.6); visibility: hidden; } /* placed (whole pixels) by app.js, then shown */
+  .upanel { position: absolute; z-index: 20; left: 0; top: 0; width: 288px; padding: 0 11px 11px; border-radius: 19px; background: #0b0b0c; box-shadow: 0 12px 32px -8px rgba(0,0,0,.6); visibility: hidden; } /* placed (whole pixels) by app.js, then shown */
   .upanel.placed { visibility: visible; }
   /* snapped: the card sits in a notch of the panel's own grey (8 px round it) that grows out of the right-hand panel.
      Where the notch meets the panel its corners curve OUTWARD (concave fillets, like a MacBook's notch); snapped to the
      very top it grows out of the top bar the same way, and at the bottom it runs off the window's edge */
   .upanel.snapped { box-shadow: none; }
-  .unotch { position: fixed; z-index: 19; left: 0; top: 0; display: none; background: var(--panel); border-radius: 27px 0 0 27px; pointer-events: none; }
+  .unotch { position: absolute; z-index: 19; left: 0; top: 0; display: none; background: var(--panel); border-radius: 27px 0 0 27px; pointer-events: none; }
   .unotch.on { display: block; }
   .unotch::before, .unotch::after { content: ""; position: absolute; right: 0; width: 12px; height: 12px; }
   .unotch::before { bottom: 100%; background: radial-gradient(circle at 0 0, transparent 12px, var(--panel) 12.5px); }

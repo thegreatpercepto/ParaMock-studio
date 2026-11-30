@@ -2213,9 +2213,12 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (snap) { pos.snapX = Math.abs(x - B.sx) <= MAG; pos.snapY = Math.abs(y - B.sy) <= MAG ? true : Math.abs(y - by) <= MAG ? 'bottom' : false; }
     if (pos.snapX) x = B.sx; if (pos.snapY === true) y = B.sy; else if (pos.snapY === 'bottom') y = by;
     x = Math.round(Math.min(Math.max(x, B.l), B.r - w)); y = Math.round(Math.min(Math.max(y, B.t), Math.max(B.t, by)));
-    pos.x = x; pos.y = y; panel.style.transform = `translate(${x}px, ${y}px)`; panel.classList.add('placed');
+    const dp = devicePixelRatio || 1; x = Math.round(x * dp) / dp; y = Math.round(y * dp) / dp; // on whole DEVICE pixels, at any scale
+    // placed with left / top, not a transform: a transformed (or fixed) card is drawn in its own compositor layer, and
+    // on a Retina screen that resampled the matrix -- its dots came out softer than the panel pads'
+    pos.x = x; pos.y = y; panel.style.left = x + 'px'; panel.style.top = y + 'px'; panel.classList.add('placed');
     const on = !!pos.snapX && x === B.sx; panel.classList.toggle('snapped', on); notch.classList.toggle('on', on);
-    if (on) { const top = y - GAP, bot = y + h + GAP; Object.assign(notch.style, { transform: `translate(${x - GAP}px, ${top}px)`, width: w + 2 * GAP + 'px', height: bot - top + 'px' });
+    if (on) { const top = y - GAP, bot = y + h + GAP; Object.assign(notch.style, { left: x - GAP + 'px', top: top + 'px', width: w + 2 * GAP + 'px', height: bot - top + 'px' });
       notch.classList.toggle('attop', top <= B.t - GAP); notch.classList.toggle('atbottom', bot >= B.b + GAP); } }
   const place0 = () => requestAnimationFrame(() => put(pos.x, pos.y, false));
   addEventListener('resize', place0); new ResizeObserver(place0).observe(document.querySelector('main')); place0();
