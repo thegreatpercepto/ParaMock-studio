@@ -11,7 +11,7 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
 - Looks kept in the browser on the web.
 - 44 built-in looks (studio/looks.json), added to every browser; a built-in look you delete stays deleted.
 - The studio opens on the Brass Ripple, Low Key look the first time (or whenever nothing is autosaved).
-- Universal pad: a big square pad docked beside the right-hand panel. Drag any slider's icon (tilt, elevation, scene size,
+- Universal pad: a big square pad on a floating card over the render that snaps to the right-hand panel. Drag any slider's icon (tilt, elevation, scene size,
   texture size, grain, gloss, set and background hue, light angle, height, softness and fill, and every Camera slider) into
   its left-right or up-down slot; the pad and the panel move together. Drag an icon out to empty the slot. The button in the
   top bar shows or hides it.

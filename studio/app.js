@@ -1939,6 +1939,11 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
 // and the pad always agree, whichever one moved it.
 {
   const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
+  const STEP = 15, span = () => STEP * Math.floor((UP.clientWidth - 13) / STEP); // the panel pads' matrix: dots 15 px apart, as many as fit
+  function grid() { // the same 1 px accent dots as padGrid(), at the panel pads' spacing
+    const w = UP.clientWidth, n = Math.floor((w - 13) / STEP) + 1, c = []; if (!w || UP.dataset.grid === String(w)) return; UP.dataset.grid = w;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) c.push(`<circle cx="${PAD.lo + i * STEP}" cy="${PAD.lo + j * STEP}" r="0.5"/>`);
+    UP.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}' viewBox='0 0 ${w} ${w}' fill='${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()}'>${c.join('')}</svg>`)}")`; }
   const fire = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
   const tipOf = (el) => (el?.closest('[data-tip]')?.dataset.tip || '').replace(/:.*$/, '');
   const LIGHT_U = { turn: '°', height: '°', hard: '%', fill: '%' };
@@ -1995,19 +2000,18 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     s.classList.toggle('empty', !c); s.classList.toggle('idle', !!c && !usable(c));
     s.querySelector('.uic').innerHTML = c ? c.icon() : '';
     s.querySelector('.unm').textContent = c ? c.label : AX[i];
-    const v = s.querySelector('.uval'); v.classList.toggle('uax', !c); v.textContent = c ? c.text() : (i ? '↕' : '↔');
+    s.querySelector('.uval').textContent = c ? c.text() : '';
     s.setAttribute('aria-label', (i ? 'Up-down' : 'Left-right') + ' slot: ' + (c ? c.label : 'empty'));
     if (pop) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
     shown[i] = '';
   }
   function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
-    const span = PAD.lo + 6 * Math.floor((UP.clientWidth - 12) / 6) - PAD.lo, f = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5));
+    const sp = span(), f = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5));
     if (UP.classList.contains('none') !== (!C[0] && !C[1])) UP.classList.toggle('none');
-    const key = f.join(); if (key !== dot) { dot = key; const d = UP.firstElementChild; d.style.left = PAD.lo + f[0] * span + 'px'; d.style.top = PAD.lo + (1 - f[1]) * span + 'px'; }
+    const key = f.join(); if (key !== dot) { dot = key; const d = UP.firstElementChild; d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
     for (const i of [0, 1]) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
       if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) slots[i].querySelector('.uic').innerHTML = c.icon(); } }
     const vt = C.map((c, i) => (c ? `${c.label} ${c.text()}` : `${AX[i]} empty`)).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
-    const say = $('upadSay'), st = C[0] || C[1] ? C.map((c) => (c ? c.label : '–')).join(' / ') : ''; if (say.textContent !== st) say.textContent = st; // unchanged text is never rewritten (a rewrite is a DOM change)
   }
   const loop = () => { if (document.documentElement.classList.contains('upad')) paint(); requestAnimationFrame(loop); };
   function place(i, id) { // put a control in slot i (null empties it); the same control never sits in both slots
@@ -2015,11 +2019,11 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     ids[i] = id; C[i] = id ? chan(id) : null; paintSlot(i, !!id); save(); dot = ''; paint();
   }
   for (const i of [0, 1]) paintSlot(i);
-  padGrid(UP); new ResizeObserver(() => { padGrid(UP); dot = ''; }).observe(UP);
+  grid(); new ResizeObserver(() => { grid(); dot = ''; }).observe(UP);
   requestAnimationFrame(loop);
 
   // the pad: x drives slot 1, y slot 2 (top = the slider's maximum); release commits, exactly like the slider would
-  const at = (e) => { const r = UP.getBoundingClientRect(), span = 6 * Math.floor((UP.clientWidth - 12) / 6); return [(e.clientX - r.left - PAD.lo) / span, 1 - (e.clientY - r.top - PAD.lo) / span]; };
+  const at = (e) => { const r = UP.getBoundingClientRect(), sp = span(); return [(e.clientX - r.left - PAD.lo) / sp, 1 - (e.clientY - r.top - PAD.lo) / sp]; };
   const drive = (fx, fy) => { const f = [fx, fy]; for (const i of [0, 1]) if (usable(C[i])) C[i].set(cl01(f[i])); paint(); };
   const commit = () => { let live = false; for (const c of C) if (usable(c)) live = c.commit() === 'live' || live; if (live) liveRelease(); };
   const cap = (fn, id) => { try { UP[fn](id); } catch {} };
@@ -2076,8 +2080,28 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // a colour swatch drag: its picker must not open when the pointer was dragged away
   document.addEventListener('click', (e) => { if (e.target.closest?.('.csw') && pick?.on) e.preventDefault(); }, true);
 
+
+  // floating: the card sits over the render, at whole pixels. Dragged by its handle; within 24 px of the right-hand
+  // panel (or of its top) it snaps there, 8 px off. Where it was left is remembered; a snapped card follows the panel.
+  const GAP = 8, MAG = 24, aside = document.querySelector('aside'), handle = $('uHandle');
+  let pos = { snapX: true, snapY: true, x: 0, y: 0 }; try { Object.assign(pos, JSON.parse(localStorage.getItem('upad:pos') || '{}')); } catch {}
+  function bounds() { const m = document.querySelector('main').getBoundingClientRect(), a = aside.getBoundingClientRect();
+    return { l: Math.round(m.left) + GAP, t: Math.round(m.top) + GAP, r: Math.round(a.left) - GAP, b: Math.round(m.bottom) - GAP, sx: Math.round(a.left) - GAP - panel.offsetWidth, sy: Math.round(a.top) + GAP }; }
+  function put(x, y, snap) { const B = bounds(), w = panel.offsetWidth, h = panel.offsetHeight;
+    if (snap) { pos.snapX = Math.abs(x - B.sx) <= MAG; pos.snapY = Math.abs(y - B.sy) <= MAG; }
+    if (pos.snapX) x = B.sx; if (pos.snapY) y = B.sy;
+    x = Math.round(Math.min(Math.max(x, B.l), B.r - w)); y = Math.round(Math.min(Math.max(y, B.t), Math.max(B.t, B.b - h)));
+    pos.x = x; pos.y = y; panel.style.transform = `translate(${x}px, ${y}px)`; panel.classList.add('placed'); }
+  const place0 = () => requestAnimationFrame(() => put(pos.x, pos.y, false));
+  addEventListener('resize', place0); new ResizeObserver(place0).observe(document.querySelector('main')); place0();
+  { let g = null;
+    handle.addEventListener('pointerdown', (e) => { if (e.button > 0) return; e.preventDefault(); g = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, id: e.pointerId }; handle.setPointerCapture(e.pointerId); panel.classList.add('moving'); lockDrag(true); hideTip?.(); });
+    handle.addEventListener('pointermove', (e) => { if (g && e.pointerId === g.id) put(e.clientX - g.dx, e.clientY - g.dy, true); });
+    const drop = () => { if (!g) return; g = null; panel.classList.remove('moving'); lockDrag(false); try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} };
+    handle.addEventListener('pointerup', drop); handle.addEventListener('lostpointercapture', drop);
+    handle.addEventListener('dblclick', () => { pos.snapX = pos.snapY = true; put(0, 0, false); try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} }); } // double-click: back against the panel
   // show / hide the panel (remembered); the frame refits to the space left
-  const btn = $('upadBtn'), setOpen = (on) => { document.documentElement.classList.toggle('upad', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('upad:open', on ? '1' : '0'); } catch {} if (on) { padGrid(UP); dot = ''; } };
+  const btn = $('upadBtn'), setOpen = (on) => { document.documentElement.classList.toggle('upad', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('upad:open', on ? '1' : '0'); } catch {} if (on) { place0(); grid(); dot = ''; } };
   btn.onclick = () => setOpen(!document.documentElement.classList.contains('upad'));
   btn.setAttribute('aria-pressed', String(document.documentElement.classList.contains('upad')));
 }
