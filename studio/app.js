@@ -1948,8 +1948,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
 {
   const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
   const STEP = 15, span = () => STEP * Math.floor((UP.clientWidth - 13) / STEP); // the panel pads' matrix: dots 15 px apart, as many as fit
-  // the matrix: drawn on a canvas so each dot can light up. Where the ball has just passed, dots flash a bright blue,
-  // grow to 3 px, and fade (~0.3 s). At rest it is the panel pads' matrix, dot for dot, on whole pixels.
+  // the matrix: drawn on a canvas so each dot can light up. The dots round the ball's path (about 3 x 3) flash a bright
+  // blue and grow, the nearest the most, then fade (~0.3 s). At rest it is the panel pads' matrix, dot for dot, on whole pixels.
   const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'); UP.prepend(cv);
   const M = { n: 0, w: 0, dpr: 1, g: null, run: 0, t: 0, bx: null, by: null };
   const ACC = [61, 139, 255], HOT = [205, 230, 255];
@@ -1961,7 +1961,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   function drawDots() {
     const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = g > 0.3 ? 3 : 1; // a lit dot grows to 3 px (odd sizes: still on whole pixels)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = g > 0.62 ? 5 : g > 0.28 ? 3 : 1; // a lit dot grows to 3 or 5 px, the nearest the most (odd sizes: still on whole pixels)
       const x = PAD.lo + i * STEP, y = PAD.lo + j * STEP;
       cx2.fillStyle = g > 0.004 ? `rgb(${ACC.map((c, q) => Math.round(c + (HOT[q] - c) * g)).join(',')})` : 'rgb(61,139,255)';
       cx2.fillRect(x - s / 2, y - s / 2, s, s); }
@@ -1975,7 +1975,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       let g = M.g[k] * decay;
       if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
         const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
-        if (d < 11 && sl > 0.25) g = Math.max(g, 1 - d / 22); }
+        if (d < 24 && sl > 0.25) g = Math.max(g, 1 - d / 24); } // ~1.5 cells: the 3 x 3 dots round the ball, the nearest brightest
       M.g[k] = g < 0.004 ? 0 : g;
       busy ||= M.g[k] > 0; }
     drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
@@ -2087,10 +2087,10 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (!sound) return; const now = performance.now(); if (now - lastTick < 28) return; lastTick = now; // at most ~35 a second
     try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
       const t = actx.currentTime, o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(880 + Math.min(1, speed) * 220, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.03); // a little higher when quick
-      f.type = 'lowpass'; f.frequency.value = 1800; // warm: no click on top
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-      o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.05); } catch {}
+      o.type = 'sine'; o.frequency.setValueAtTime(300 + Math.min(1, speed) * 60, t); o.frequency.exponentialRampToValueAtTime(170, t + 0.016); // low and warm, a touch higher when quick
+      f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 0.5; // no ring, no bright click
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.022); // dry: gone in ~20 ms
+      o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.03); } catch {}
   }
   function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
     if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
