@@ -1953,6 +1953,13 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   const cv = document.createElement('canvas'), cx2 = cv.getContext('2d'); UP.prepend(cv);
   const M = { n: 0, w: 0, dpr: 1, g: null, run: 0, t: 0, bx: null, by: null };
   const ACC = [61, 139, 255], HOT = [205, 230, 255];
+  // the streak's profile across the ball's path (d = px from it): a narrow bright core, then wide, low shoulders, so
+  // the dots right on the path shine and the ones beside it only glow (never near the core's brightness)
+  const streak = (d) => 0.9 * Math.exp(-((d / 9) ** 2)) + 0.28 * Math.max(0, 1 - d / 64) ** 2;
+  function litDot(c, x, y, g) { // a lit dot: its 1 px core brightens; a faint 3 px halo makes it read a hair bigger (still on the pixel grid)
+    const col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(',');
+    if (g > 0.35) { c.fillStyle = `rgba(${col},${(0.35 * (g - 0.35) / 0.65).toFixed(3)})`; c.fillRect(x - 1.5, y - 1.5, 3, 3); }
+    c.fillStyle = `rgb(${col})`; c.fillRect(x - 0.5, y - 0.5, 1, 1); }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
     if (w !== M.w || dpr !== M.dpr) { M.w = w; M.dpr = dpr; M.n = Math.floor((w - 13) / STEP) + 1; const N = M.n * M.n;
@@ -1961,10 +1968,9 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   }
   function drawDots() {
     const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = g > 0.45 ? 3 : 1; // only the nearest grow, to 3 px (odd sizes: still on whole pixels); the rest just brighten
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = 1;
       const x = PAD.lo + i * STEP, y = PAD.lo + j * STEP;
-      cx2.fillStyle = g > 0.004 ? `rgb(${ACC.map((c, q) => Math.round(c + (HOT[q] - c) * g)).join(',')})` : 'rgb(61,139,255)';
-      cx2.fillRect(x - s / 2, y - s / 2, s, s); }
+      if (g > 0.004) litDot(cx2, x, y, g); else { cx2.fillStyle = 'rgb(61,139,255)'; cx2.fillRect(x - s / 2, y - s / 2, s, s); } }
   }
   function dotsTick(now) { // one frame of the trail; keeps itself running until everything has settled
     const dt = Math.min(0.05, Math.max(0.001, (now - M.t) / 1000)); M.t = now; const { n } = M; if (!n) return (M.run = 0);
@@ -1975,7 +1981,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       let g = M.g[k] * decay;
       if (on) { // distance to the path the ball took this frame: a fast ball still lights every dot it crossed
         const u = sl ? Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)) : 1, dx = x0 - (px + u * sx), dy = y0 - (py + u * sy), d = Math.hypot(dx, dy);
-        if (d < 38 && sl > 0.25) g = Math.max(g, 0.85 * (1 - d / 38) ** 1.5); } // ~2.5 cells, soft falloff: the dots round the ball, the nearest brightest
+        if (d < 64 && sl > 0.25) g = Math.max(g, streak(d)); } // a wide streak: full only on the path, its sides never near that
       M.g[k] = g < 0.004 ? 0 : g;
       busy ||= M.g[k] > 0; }
     drawDots(); M.run = busy ? requestAnimationFrame(dotsTick) : 0;
@@ -2087,11 +2093,11 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (!sound) return; const now = performance.now(); if (now - lastTick < 28) return; lastTick = now; // at most ~35 a second
     try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
       const t = actx.currentTime, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
-      f.type = 'lowpass'; f.frequency.value = 1100; f.Q.value = 0.5; // no ring, no bright click
+      f.type = 'lowpass'; f.frequency.value = 1400; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
       f.connect(g).connect(actx.destination);
-      // two tones: a low body and, a little quieter, one a fifth above it; both a touch higher when quick
-      for (const [f0, f1, lvl] of [[230 + q * 40, 130, 1], [345 + q * 60, 200, 0.45]]) { const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine';
+      const b0 = 200 + q * 35, b1 = 125; // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
+      for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14]]) { const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine';
         o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
   }
   // letting go of a moving ball: the ball stops (the value is what you see), but the ticks run down like a wheel
@@ -2201,11 +2207,10 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const sx = Math.floor((w - 12) / 6), sy = Math.floor((h - 12) / 6); if (!L.g || L.w !== w || L.dpr !== dpr) { L.g = new Float32Array(49); L.w = w; L.dpr = dpr; L.cv.width = Math.round(w * dpr); L.cv.height = Math.round(h * dpr); }
     const dt = Math.min(0.05, Math.max(0.001, (now - L.t) / 1000)); L.t = now; const decay = Math.exp(-dt / 0.32), on = FEEL.el === el;
     const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = L.px ?? bx, py = L.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; L.px = on ? bx : null; L.py = on ? by : null;
-    const c = L.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); let busy = on, rad = 2.5 * sx;
+    const c = L.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); let busy = on;
     for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) { const k = j * 7 + i, x0 = PAD.lo + i * sx, y0 = PAD.lo + j * sy; let g = L.g[k] * decay;
-      if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < rad) g = Math.max(g, 0.85 * (1 - d / rad) ** 1.5); }
-      L.g[k] = g < 0.004 ? 0 : g; if (!L.g[k]) continue; busy = true; const s = g > 0.45 ? 3 : 1;
-      c.fillStyle = `rgb(${ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(',')})`; c.fillRect(x0 - s / 2, y0 - s / 2, s, s); }
+      if (on && sl > 0.25) { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 64) g = Math.max(g, streak(d)); }
+      L.g[k] = g < 0.004 ? 0 : g; if (!L.g[k]) continue; busy = true; litDot(c, x0, y0, g); }
     L.run = busy ? requestAnimationFrame((t) => litTick(el, t)) : 0;
   }
   const litGo = (el) => { const L = litOf(el); if (!L.run && W) { L.t = performance.now(); L.run = requestAnimationFrame((t) => litTick(el, t)); } };
