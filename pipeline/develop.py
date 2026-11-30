@@ -53,7 +53,7 @@ def lens(arr, dist=0.0, ca=0.0, vig=0.0, ov=1.0, keep=None):
     return out
 
 
-def develop(name, rgba, mode="opaque", plate=None, out_dir="renders", seed=7, grain=1.0, saturation=None, art_mask=None, dist=0.0, ca=0.0, vig=0.0, ov=1.0, keep=None, art_peak=1.0, diffusion=0.0, grain_size=None, grain_rough=0.0):
+def develop(name, rgba, mode="opaque", plate=None, out_dir="renders", seed=7, grain=1.0, saturation=None, art_mask=None, dist=0.0, ca=0.0, vig=0.0, ov=1.0, keep=None, art_peak=1.0, diffusion=0.0, grain_size=None, grain_rough=0.0, ir=0.0):
     os.makedirs(RAW, exist_ok=True)
     if "plates" in out_dir:  # raw floats are only needed for plates (composite mode reads them); everything else keeps disk clean
         np.save(os.path.join(RAW, name + ".npy"), rgba.astype(np.float16))
@@ -62,13 +62,13 @@ def develop(name, rgba, mode="opaque", plate=None, out_dir="renders", seed=7, gr
         am = art_mask[..., None].astype(np.float32)
         art_mask = lens(am, dist, 0, 0, ov, keep)[..., 0]
     if mode == "cutout":
-        img = Image.fromarray(finish_rgba(rgba, seed=seed, grain=grain, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough), "RGBA")
+        img = Image.fromarray(finish_rgba(rgba, seed=seed, grain=grain, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough, ir=ir), "RGBA")
     else:
         rgb = rgba[..., :3]
         if mode == "composite":
             bg = np.load(os.path.join(RAW, plate + ".npy")).astype(np.float32)[..., :3]
             rgb = rgb + bg * (1 - np.clip(rgba[..., 3:4], 0, 1))
-        img = Image.fromarray(finish(rgb, seed=seed, grain=grain, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough))
+        img = Image.fromarray(finish(rgb, seed=seed, grain=grain, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough, ir=ir))
     if diffusion > 0:  # Camera > Diffusion (soft-focus filter), same recipe as the preview: highlights bloom, blacks lift a touch
         arr = np.asarray(img).astype(np.float32) / 255; rgb = arr[..., :3]
         sig = 10.4 * rgb.shape[1] / 960.0                       # the preview's glow (quarter-res, sigma 2.6) at full size

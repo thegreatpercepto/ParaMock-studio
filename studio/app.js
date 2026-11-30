@@ -118,7 +118,7 @@ state.views = []; state.viewId = null; // saved camera views (dock), and which o
 state.sceneSize = 100; // Scene size, percent: the set's scale around the object (the object never changes size)
 const BASE_STATE = JSON.parse(JSON.stringify(state));
 let gyroPose = null; // the live pose while a phone is connected and moving (never written to state until Capture)
-const LENS0 = { grainK: 1, gsize: GRAIN_S0, grough: 0, vig: 0, ca: 0, dist: 0, keep: false, pol: 0 }; // Camera defaults: house grain (size and roughness at the house look) // pristine defaults (the default Looks build on it)
+const LENS0 = { grainK: 1, gsize: GRAIN_S0, grough: 0, vig: 0, ca: 0, dist: 0, keep: false, pol: 0, ir: 0 }; // Camera defaults: house grain (size and roughness at the house look) // pristine defaults (the default Looks build on it)
 
 // ---------- save state: autosaved every 2 s (and on leave / error / GPU loss), Save button, restored on load ----------
 // The artwork file lives in IndexedDB (too big for localStorage). A boot counter skips the restore after two starts
@@ -181,10 +181,16 @@ let PW, PH, objAcc, bgAcc, maskAcc, objS = null, bgS = null, gainDone = false;
 const ovs = () => (state.lens?.dist > 0 ? 1 + state.lens.dist * (1 + 0.006 * (state.lens.ca || 0)) + 0.01 : 1); // barrel reaches out to (1 + k) of the frame: render exactly that far; pincushion samples inward
 const display = new THREE.ShaderMaterial({
   uniforms: { obj: { value: null }, bg: { value: null }, mask: { value: null }, nObj: { value: 1 }, nBg: { value: 1 }, nMask: { value: 1 }, gain: { value: 1 }, mode: { value: 0 }, sat: { value: style.grade.saturation }, seed: { value: 0 },
-    grainK: { value: 1 }, gsize: { value: GRAIN_S0 }, grough: { value: 0 }, grainTex: { value: grainTexture() }, hist: { value: null }, gw: { value: 0 }, ov: { value: 1 }, keep: { value: 0 }, kbox: { value: new THREE.Vector4() }, dist: { value: 0 }, ca: { value: 0 }, vig: { value: 0 }, asp: { value: 4 / 3 } },
+    grainK: { value: 1 }, gsize: { value: GRAIN_S0 }, grough: { value: 0 }, grainTex: { value: grainTexture() }, hist: { value: null }, gw: { value: 0 }, ov: { value: 1 }, keep: { value: 0 }, kbox: { value: new THREE.Vector4() }, dist: { value: 0 }, ca: { value: 0 }, vig: { value: 0 }, ir: { value: 0 }, asp: { value: 4 / 3 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `${GRADE_GLSL}
     uniform sampler2D obj, bg, mask, hist; uniform float gw; uniform vec4 kbox; uniform float keep, nObj, nBg, nMask, gain, sat, seed, dist, ca, vig, asp, ov; uniform int mode; varying vec2 vUv;
+    // infrared filter (Camera): the scene as an IR-pass filter sees it -- brightness taken mostly from the red end (reds and
+    // warm tones go pale, blues go dark), with a little of the classic false colour (red and blue swapped). Same maths as
+    // develop.js / develop.py irMix(), on the linear image before the grade
+    vec3 irMix(vec3 c, float k) { if (k <= 0.) return c; float Y = max(0., .72 * c.r + .38 * c.g - .10 * c.b), Yc = .2126 * c.b + .7152 * c.g + .0722 * c.r;
+      vec3 ic = max(vec3(0.), Y * vec3(1.06, 1., .93) + .35 * (vec3(c.b, c.g, c.r) - Yc)); return mix(c, ic, k); }
+    uniform float ir;
     // lens (same maths as pipeline/develop.py lens()): radial distortion, lateral CA per channel, vignette
     const float KEEP_FALL = 0.4; // ease-in distance, in frame heights (wide enough that the warp never folds)
     float R2, DK = 1.; vec2 lensUV(float s) { vec2 d = (vUv - .5) * vec2(asp, 1.); R2 = dot(d, d) / (.25 * (asp * asp + 1.));
@@ -211,12 +217,12 @@ const display = new THREE.ShaderMaterial({
       if (mode == 1) { // no backdrop: grade the cutout, show it over a checkerboard
         vec2 c = floor(gl_FragCoord.xy / 16.); float ck = mod(c.x + c.y, 2.) < 1. ? 0.20 : 0.26;
         vec3 u = o.a > 1e-4 ? o.rgb / o.a : vec3(0.);
-        vec3 g = mix(houseGrade(u, gq, sat, seed), artGrade(u, gq, gain, seed), m);
+        vec3 g = mix(houseGrade(irMix(u, ir), gq, sat, seed), artGrade(u, gq, gain, seed), m); // the design keeps its own colours under the IR filter
         return vec4(mix(vec3(ck), g, clamp(o.a, 0., 1.)), 1.);
       } else {
         vec3 b = lensTex(bg).rgb / max(nBg, 1.) * vg;
         vec3 c = o.rgb + b * (1. - clamp(o.a, 0., 1.));
-        return vec4(mix(houseGrade(c, gq, sat, seed), artGrade(c, gq, gain, seed), m), 1.);
+        return vec4(mix(houseGrade(irMix(c, ir), gq, sat, seed), artGrade(c, gq, gain, seed), m), 1.);
       }
     }`,
   depthTest: false, depthWrite: false,
@@ -1020,6 +1026,8 @@ for (const [k, [min, max, step]] of Object.entries(LENS)) {
   el.oninput = () => { state.lens[k] = +el.value; display.uniforms[k].value = +el.value; if (k === 'dist') syncKeep(); }; // a display-only change: no re-render
   if (k === 'dist') el.onchange = () => { const v = ovs(); if (v !== display.uniforms.ov.value) { display.uniforms.ov.value = v; rebuild({ obj: true, bg: true }); } }; // overscan follows the distortion
 }
+{ const el = $('l-ir'); el.value = state.lens.ir || 0; display.uniforms.ir.value = state.lens.ir || 0; // infrared: a display-side mix, instant (no re-render)
+  el.oninput = () => { state.lens.ir = +el.value; display.uniforms.ir.value = +el.value; }; }
 { const el = $('l-pol'); el.value = state.lens.pol || 0; // polarizer: live on the preview while held, exact on release
   el.oninput = () => { if (+el.value === (state.lens.pol || 0)) return; state.lens.pol = +el.value; polarize(objS); polarize(bgS); liveDrag(); };
   el.onchange = () => liveRelease(); }
@@ -1439,7 +1447,7 @@ $('export').onclick = async () => {
     const name = `${state.object}_${state.shot}_${eff()}_${noBackdrop() ? 'cutout' : `${state.scene}_${state.surface}_${state.backdrop}`}_${stamp}`;
     if (WEB) { // no Python on the web: the same grade, ported (develop.js), in a worker; the PNG downloads straight away
       const px = await developWeb(obj, mask1, w, h, { mode, peak: artPeak(state.image), diff: state.fx?.diff || 0, grain: +state.lens.grainK, gsize: state.lens.gsize ?? GRAIN_S0, grough: state.lens.grough ?? 0,
-        dist: +state.lens.dist || 0, ca: +state.lens.ca || 0, vig: +state.lens.vig || 0, ov: ovs(), keep: zone || null });
+        dist: +state.lens.dist || 0, ca: +state.lens.ca || 0, vig: +state.lens.vig || 0, ir: +state.lens.ir || 0, ov: ovs(), keep: zone || null });
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
       const blob = await new Promise((res) => cv.toBlob(res, 'image/png')), url = URL.createObjectURL(blob);
       Object.assign(document.createElement('a'), { href: url, download: name + '.png' }).click();
@@ -1448,7 +1456,7 @@ $('export').onclick = async () => {
     }
     const body = new Float32Array(w * h * 5); body.set(obj); // RGBA, then the artwork mask (grade.py applies grade.art there)
     body.set(mask1, w * h * 4); mask1 = null;
-    const q = new URLSearchParams({ name, w, h, mode, out: 'renders/studio', peak: artPeak(state.image).toFixed(5), diff: (state.fx?.diff || 0).toFixed(3), mask: 1, grain: state.lens.grainK, gsize: state.lens.gsize ?? GRAIN_S0, grough: state.lens.grough ?? 0, dist: state.lens.dist, ca: state.lens.ca, vig: state.lens.vig, ov: ovs(), ...(zone ? { keep: zone.map((v) => v.toFixed(4)).join(',') } : {}) });
+    const q = new URLSearchParams({ name, w, h, mode, out: 'renders/studio', peak: artPeak(state.image).toFixed(5), diff: (state.fx?.diff || 0).toFixed(3), ir: (+state.lens.ir || 0).toFixed(3), mask: 1, grain: state.lens.grainK, gsize: state.lens.gsize ?? GRAIN_S0, grough: state.lens.grough ?? 0, dist: state.lens.dist, ca: state.lens.ca, vig: state.lens.vig, ov: ovs(), ...(zone ? { keep: zone.map((v) => v.toFixed(4)).join(',') } : {}) });
     const r = await (await fetch('/develop?' + q, { method: 'POST', body: body.buffer })).json();
     const blob = await (await fetch('/' + r.path)).blob();
     const url = URL.createObjectURL(blob);
@@ -1570,7 +1578,7 @@ function applyState(s) {
   for (const id of ['look', 'scene', 'backdrop', 'fmt', 'quality', 'glass', 'lensMm']) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.key === String(state[id === 'lensMm' ? 'focal' : id])));
   syncRail(); surfCat = catOf(state.surface); buildSurfaces(); syncWear();
   for (const b of $('wear').children) b.setAttribute('aria-pressed', String(!!state.debris[b.dataset.k])); $('w-amount').value = state.debris.amount;
-  for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; } $('l-pol').value = state.lens.pol || 0; paintRange($('l-pol'));
+  for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; } $('l-pol').value = state.lens.pol || 0; paintRange($('l-pol')); $('l-ir').value = state.lens.ir || 0; display.uniforms.ir.value = state.lens.ir || 0; paintRange($('l-ir'));
   $('l-keep').checked = !!state.lens.keep; syncKeep(); display.uniforms.ov.value = ovs();
   apEl.value = state.aperture; $('spotSize').value = state.spot; $('sceneSize').value = state.sceneSize ?? 100; paintRange($('sceneSize')); $('texSize').value = TEX_STEPS.indexOf(state.texSize); syncTexSize();
   syncColor();

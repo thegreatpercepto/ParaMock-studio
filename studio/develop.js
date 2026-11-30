@@ -100,11 +100,18 @@ function artWhite(lin, mask, n, A) { // the design's white point: its brightest 
   return v[lo] + (v[hi] - v[lo]) * (p - lo);
 }
 
+// Camera > Infrared filter, on linear RGB (same maths as the preview's irMix() and grade.py ir_mix())
+function irMix(lin, n, k) { if (!(k > 0)) return lin; const out = new Float32Array(lin.length);
+  for (let i = 0; i < n; i++) { const r = lin[i * 3], g = lin[i * 3 + 1], b = lin[i * 3 + 2], Y = Math.max(0, 0.72 * r + 0.38 * g - 0.10 * b), Yc = 0.2126 * b + 0.7152 * g + 0.0722 * r;
+    const ic = [Math.max(0, Y * 1.06 + 0.35 * (b - Yc)), Math.max(0, Y + 0.35 * (g - Yc)), Math.max(0, Y * 0.93 + 0.35 * (r - Yc))];
+    out[i * 3] = r * (1 - k) + ic[0] * k; out[i * 3 + 1] = g * (1 - k) + ic[1] * k; out[i * 3 + 2] = b * (1 - k) + ic[2] * k; }
+  return out; }
 function finish(lin, w, h, G, o, S0) { // linear RGB (w*h*3) -> graded display RGB (float, 0..1 before quantising)
   const n = w * h, A = G.art, S = G.shoulder, span = G.white_ceil - S, BF = G.black_floor, sat = o.sat ?? G.saturation;
   const shoulder = (y) => (y > S ? S + span * (1 - Math.exp(-(y - S) / span)) : y);
   const d = new Float32Array(n * 3);
-  for (let i = 0; i < n * 3; i++) d[i] = srgb(lin[i] * G.exposure);
+  const linH = irMix(lin, n, o.ir || 0); // the house grade sees the infrared image; the design (below) keeps its own colours
+  for (let i = 0; i < n * 3; i++) d[i] = srgb(linH[i] * G.exposure);
   { // bloom: the bright part of the image, blurred, added back faintly
     const th = G.bloom_threshold, hi = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
     for (let i = 0; i < n; i++) { const l = d[i * 3] * LUMA[0] + d[i * 3 + 1] * LUMA[1] + d[i * 3 + 2] * LUMA[2], k = clamp01((l - th) / (1 - th)); for (let c = 0; c < 3; c++) hi[c][i] = k * d[i * 3 + c]; }

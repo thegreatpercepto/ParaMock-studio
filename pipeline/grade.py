@@ -159,12 +159,23 @@ def grain_field(h, w, seed, size=None, rough=0.0):
     return out
 
 
-def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0):
+def ir_mix(c, k):
+    """Camera > Infrared filter, on linear RGB: brightness taken mostly from the red end (reds and warm tones go pale,
+    blues dark) with a little of the classic false colour (red and blue swapped). Same maths as the preview's irMix()."""
+    if not k:
+        return c
+    Y = np.maximum(0, .72 * c[..., 0] + .38 * c[..., 1] - .10 * c[..., 2])[..., None]
+    Yc = (.2126 * c[..., 2] + .7152 * c[..., 1] + .0722 * c[..., 0])[..., None]
+    ic = np.maximum(0, Y * np.array([1.06, 1.0, .93], np.float32) + .35 * (c[..., ::-1] - Yc))
+    return c * (1 - k) + ic * k
+
+
+def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0, ir=0.0):
     """linear float RGB (h,w,3) -> graded sRGB uint8. grain/bloom are 0..1 multipliers
     only for the 'quiet' variants; keep 1.0 for everything else. art_mask (h,w) in [0,1]
     marks where the design is visible; there the artwork curve replaces the house grade."""
     h, w, _ = linear_rgb.shape
-    disp = _srgb_encode(linear_rgb * EXPOSURE)
+    disp = _srgb_encode(ir_mix(linear_rgb, ir) * EXPOSURE)  # the design (art_mask) keeps its own colours: _art reads linear_rgb as it was
 
     if bloom > 0:
         l = disp @ LUMA
@@ -190,10 +201,10 @@ def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=N
     return (np.clip(disp, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
-def finish_rgba(linear_rgba, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0):
+def finish_rgba(linear_rgba, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0, ir=0.0):
     """Premultiplied linear RGBA (cutout renders) -> straight-alpha sRGB RGBA uint8.
     Grade is identical to finish(); alpha passes through untouched."""
     a = np.clip(linear_rgba[..., 3:4], 0, 1)
     rgb = np.where(a > 1e-4, linear_rgba[..., :3] / np.maximum(a, 1e-4), 0)
-    out = finish(rgb, seed=seed, grain=grain, bloom=bloom, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough)
+    out = finish(rgb, seed=seed, grain=grain, bloom=bloom, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough, ir=ir)
     return np.concatenate([out, (a * 255 + 0.5).astype(np.uint8)], -1)
