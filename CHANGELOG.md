@@ -16,6 +16,10 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
   its left-right or up-down slot; the pad and the panel move together. Drag an icon out to empty the slot. The button in the
   top bar shows or hides it.
 - Texture size (Surface) is three buttons, Small, Medium and Big, like Detail's grain styles, instead of a three-step slider.
+- Light: the angle goes all the way round (−180° to 180°) and the height from 5° to 88°. The projector spots of the Pedestal
+  set and of the Spot backdrop on walled sets now follow the angle and height too, so their shadows on the wall move
+  (before, only the dim key light moved, and nothing visible changed).
+- A colour in a universal pad slot opens the colour picker when you click its swatch.
 - Start-up placeholders that slide into place, and the ParaMock icon.
 - README: a short summary of what ParaMock offers, checked against the app.
 

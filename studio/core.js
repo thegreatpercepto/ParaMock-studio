@@ -159,6 +159,14 @@ function keyDir(az, T) {
   const d = v3(RIG.key.direction), yaw = Math.atan2(d.x, d.z) + THREE.MathUtils.degToRad(T.turn || 0), e = THREE.MathUtils.degToRad(T.height ?? 49);
   return rigDir([Math.sin(yaw) * Math.cos(e), Math.sin(e), Math.cos(yaw) * Math.cos(e)], az);
 }
+// a set light that is not the key (a projector spot) follows the Light pad too: its direction (or offset from the
+// subject) turns around the vertical by the pad's angle and rises / falls by its height (49 = as designed)
+function tuneDir(v, T) {
+  const len = v.length(); if (!len) return v.clone();
+  const yaw = Math.atan2(v.x, v.z) + THREE.MathUtils.degToRad(T.turn || 0);
+  const e = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(v.y / len, -1, 1)) + THREE.MathUtils.degToRad((T.height ?? 49) - 49), THREE.MathUtils.degToRad(4), THREE.MathUtils.degToRad(88));
+  return new THREE.Vector3(Math.sin(yaw) * Math.cos(e), Math.sin(e), Math.cos(yaw) * Math.cos(e)).multiplyScalar(len);
+}
 const sourceRadius = (hard) => 0.004 + 0.2 * Math.pow(1 - hard, 1.6); // angular radius of the key (rad)
 const fillLevel = (fill) => 0.3 + 1.4 * fill;                         // environment (bounce) intensity
 
@@ -1484,12 +1492,13 @@ function sceneLights(scene, az, target, extent, T, SL, shot, s) {
     sp.castShadow = true; sp.shadow.mapSize.set(SHR(), SHR()); sp.shadow.bias = -0.0004; sp.shadow.normalBias = 0.02 * Math.max(1, s); sp.shadow.radius = 2.5;
     Object.assign(sp.shadow.camera, { near: dist * 0.4, far: dist * 3 }); // reaches the foot of the pedestal (1.6 stopped halfway down)
     sp.target.position.copy(target); scene.add(sp, sp.target);
-    const sd = rigDir([-0.45, 0.62, 0.64], az);
-    jit.push((u, v) => jitterDir(sp, sd, st.kr * 0.6, u, v, dist * 0.8));
+    st.sd0 = rigDir([-0.45, 0.62, 0.64], az); st.sd = tuneDir(st.sd0, T); // follows the Light pad's angle and height
+    jit.push((u, v) => jitterDir(sp, st.sd, st.kr * 0.6, u, v, dist * 0.8));
   }
   const relight = (T2) => { // light-pad drag: new key direction / size in place (env reflections refresh on release)
     T2 = SL.soft ? { ...T2, hard: T2.hard * 0.5 } : T2;
     st.kd = keyDir(az, { ...T2, turn: (T2.turn || 0) + SL.turn, height: (shot.keyHeight ?? SL.height) + ((T2.height ?? 49) - 49) }); st.kr = sourceRadius(T2.hard);
+    if (st.sd0) st.sd = tuneDir(st.sd0, T2);
   };
   return { jitter: (u, v) => jit.forEach((j) => j(u, v)), keyDir: st.kd, relight };
 }
@@ -1611,16 +1620,18 @@ export function objectScene(renderer, o) {
     for (const p of pts) { ray.set(p.clone().addScaledVector(back, 0.05).add(new THREE.Vector3(0, 0.3 * sc, 0)), back); for (const h of ray.intersectObject(env.grp, true)) if (!h.object.userData.keep) h.object.visible = false; }
   }
   const L = sceneLights(scene, S.az, target, 45 * sc, T, o.cutout ? SCENE_LIGHT.plinth : SL, S, sc);
+  let setSpot = null; // the backdrop's projector spot, when there is one: follows the Light pad
   if (!o.cutout && o.backdrop === 'spot' && S.el > 60) { // top view: no wall to light, so the spot pools on the floor around the set
     const k = o.spot ?? 1, d = 600 * sc, sp = new THREE.SpotLight(lin(1, 0.99, 0.96), Math.PI * 2.4 * Math.min(1.6, k ** 1.2), 0, 0.035 * k, 0.75, 0); // ~20 cm pool at size 1
-    sp.position.set(target.x - 0.15 * d, target.y + d, target.z + 0.1 * d); sp.target.position.copy(target); sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048);
+    setSpot = (T2) => sp.position.copy(target).add(tuneDir(new THREE.Vector3(-0.15 * d, d, 0.1 * d), T2)); setSpot(T); sp.target.position.copy(target); sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048);
     scene.add(sp, sp.target); scene.environmentIntensity *= 0.3; // the room falls away so the pool reads
     scene.traverse((l) => { if (l.isDirectionalLight) l.intensity *= 0.25; });
   } else if (!o.cutout && o.backdrop === 'spot' && WALLED.has(sceneKind)) { // walled sets have no plate: the spot is a real
     // pool of light on the wall / cove behind the item, from above the camera's side; size follows the Spot size slider
     const k = o.spot ?? 1, d = 520 * sc, toCam = cam.position.clone().sub(target).setY(0).normalize();
     const sp = new THREE.SpotLight(lin(1, 0.99, 0.96), Math.PI * 2.2 * Math.min(1.6, k ** 1.2), 0, 0.05 * k, 0.8, 0);
-    sp.position.copy(target).addScaledVector(toCam, 0.55 * d).add(new THREE.Vector3(0, 0.85 * d, 0));
+    const off = toCam.clone().multiplyScalar(0.55 * d).add(new THREE.Vector3(0, 0.85 * d, 0)); // as designed; the Light pad swings it round and up / down
+    setSpot = (T2) => sp.position.copy(target).add(tuneDir(off, T2)); setSpot(T);
     sp.target.position.copy(target).addScaledVector(toCam, -30 * sc); sp.castShadow = true; sp.shadow.mapSize.set(SHR(), SHR());
     scene.add(sp, sp.target); scene.environmentIntensity *= 0.35; // the room falls away so the pool reads
     scene.traverse((l) => { if (l.isDirectionalLight) l.intensity *= 0.3; });
@@ -1651,7 +1662,7 @@ export function objectScene(renderer, o) {
     const pe = studioEnv(renderer, S.az, Tq, true, tints), pn = studioEnv(renderer, S.az, Tq, true);
     obj.traverse((m) => { if (m.isMesh) for (const mt of [].concat(m.material)) if (mt && 'envMap' in mt && mt.envMap) if (!mt.userData?.reflSet) mt.envMap = mt.userData?.art ? pn : mt.userData?.glass ? scene.environment : pe; }); // cover glass: the room; reflective set surfaces keep their own capture
   };
-  const relight = (T2) => { L.relight(T2); envFor(T2); captureRefl(); const ei = fillLevel(T2.fill) * fillMul, k = ei / Math.max(scene.environmentIntensity, 1e-6);
+  const relight = (T2) => { L.relight(T2); setSpot?.(T2); envFor(T2); captureRefl(); const ei = fillLevel(T2.fill) * fillMul, k = ei / Math.max(scene.environmentIntensity, 1e-6);
     scene.environmentIntensity = ei; obj.traverse((m) => { if (m.isMesh) for (const mt of [].concat(m.material)) if (mt && mt.envMapIntensity !== undefined) mt.envMapIntensity *= k; }); };
   const focus = ob.getCenter(new THREE.Vector3()), ret = { scene, cam, relight, jitter: L.jitter, lens: null, transparent: true };
   let view = o.view, aperture = o.aperture || 0;

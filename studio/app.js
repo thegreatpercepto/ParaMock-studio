@@ -817,7 +817,7 @@ if (!OBJECT_GROUPS.main.includes(state.object)) railOpen(true); // a restored be
 for (const b of document.querySelectorAll('.objgroup .tool')) if (OBJECTS[b.dataset.key] && !ACTIVE_OBJECTS.has(b.dataset.key)) { b.classList.add('locked'); b.disabled = true; b.dataset.tip = b.dataset.tip + ' — coming later'; }
 group('shots', Object.fromEntries(Object.entries(SHOTS).map(([k, v]) => [k, v.label])), 'shot', asTool, () => { state.view = camHome(); syncCam(); rebuild({ obj: true, bg: true }); }); // each angle preset starts untouched
 // the finish defines everything; your adjustments are OFFSETS from it and carry over when you switch finish
-const ADJ = { turn: [-70, 70], height: [15, 85], hard: [0, 1], fill: [0, 1] };
+const ADJ = { turn: [-180, 180], height: [5, 88], hard: [0, 1], fill: [0, 1] };
 let prevLook = eff();
 function retune(k) { // carry your adjustments (offsets) from the previous effective look to the new one
   const was = finishDefaults(prevLook), now = finishDefaults(k), t = { ...now };
@@ -961,7 +961,7 @@ $('tintReset').innerHTML = svgOf('reset');
 $('tintReset').onclick = () => { for (const k of ['bgTint', 'setTint']) state[k] = '#ffffff'; syncColor(); rebuild({ obj: true, bg: true }); };
 
 // ---------- Adjust drawer: fine control over the finish's light + plastic texture ----------
-const SLIDERS = { hard: [0, 1, 0.01], fill: [0, 1, 0.01], turn: [-70, 70, 1], height: [15, 85, 1] };
+const SLIDERS = { hard: [0, 1, 0.01], fill: [0, 1, 0.01], turn: [-180, 180, 1], height: [5, 88, 1] }; // all the way round the subject; from grazing to overhead
 for (const [k, [min, max, step]] of Object.entries(SLIDERS)) {
   const el = $('t-' + k); Object.assign(el, { min, max, step });
   el.oninput = () => { state.tune[k] = +el.value; };
@@ -1982,7 +1982,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (kind === 'tint') { const sw = document.querySelector(`[data-cin="${k}:pick"]`); if (!sw) return null; const name = k === 'bgTint' ? 'Background hue' : 'Set hue';
       // a colour on one axis is its hue: the colour keeps its saturation and brightness (a grey or no colour picks up the last colour used)
       return { id, src: sw.closest('.csw'), label: name, swatch: k,
-        icon: () => `<span class="ucsw${offOf(k) ? ' off' : ''}" style="--c:${state[k]}"></span>`,
+        icon: () => `<span class="ucsw${offOf(k) ? ' off' : ''}" style="--c:${state[k]}"><input type="color" value="${state[k]}" data-ucin="${k}" aria-label="${name}: pick a colour"></span>`, // a click opens the swatches, like the panel's
         get: () => chsv[k].h / 360,
         set: (f) => { const c = monoOf(k) ? { ...cmem[k] } : { ...chsv[k] }; c.h = Math.min(359.9, Math.max(0, f * 360)); chsv[k] = c; state[k] = hsvToHex(c); if (offOf(k)) state[k] = '#fefefe'; syncColor(); liveDrag(); },
         commit: () => 'live', text: () => offOf(k) ? 'Off' : state[k].slice(1).toUpperCase() }; }
@@ -2017,7 +2017,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (UP.classList.contains('none') !== (!C[0] && !C[1])) UP.classList.toggle('none');
     const key = f.join(); if (key !== dot) { dot = key; const d = UP.firstElementChild; d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
     for (const i of [0, 1]) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
-      if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) slots[i].querySelector('.uic').innerHTML = c.icon(); } }
+      if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) { const w = slots[i].querySelector('.ucsw'), inp = w?.querySelector('input'); if (!w) slots[i].querySelector('.uic').innerHTML = c.icon(); else { w.style.setProperty('--c', state[c.swatch]); w.classList.toggle('off', offOf(c.swatch)); if (inp && document.activeElement !== inp) inp.value = state[c.swatch]; } } } } // updated in place: an open picker stays open
     const vt = C.map((c, i) => (c ? `${c.label} ${c.text()}` : `${AX[i]} empty`)).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
   }
   const loop = () => { if (document.documentElement.classList.contains('upad')) paint(); requestAnimationFrame(loop); };
@@ -2107,6 +2107,9 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const drop = () => { if (!g) return; g = null; panel.classList.remove('moving'); lockDrag(false); try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} };
     handle.addEventListener('pointerup', drop); handle.addEventListener('lostpointercapture', drop);
     handle.addEventListener('dblclick', () => { pos.snapX = pos.snapY = true; put(0, 0, false); try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} }); } // double-click: back against the panel
+  // a colour in a slot: its swatch is a colour picker too, and it drives the panel's own picker (one pipeline, both in step)
+  for (const t of ['input', 'change']) panel.addEventListener(t, (e) => { const k = e.target.dataset?.ucin; if (!k) return;
+    const sw = document.querySelector(`[data-cin="${k}:pick"]`); sw.value = e.target.value; sw.dispatchEvent(new Event(t, { bubbles: true })); });
   // show / hide the panel (remembered); the frame refits to the space left
   const btn = $('upadBtn'), setOpen = (on) => { document.documentElement.classList.toggle('upad', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('upad:open', on ? '1' : '0'); } catch {} if (on) { place0(); grid(); dot = ''; } };
   btn.onclick = () => setOpen(!document.documentElement.classList.contains('upad'));
