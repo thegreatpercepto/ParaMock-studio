@@ -1969,12 +1969,12 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     if (kind === 'light') { const r = rng(k), inp = document.querySelector(`[data-in="${k}"]`); if (!r || !inp) return null; const flip = k === 'hard';
       return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
         get: () => flip ? 1 - frac(k) : frac(k),
-        set: (f) => { r.value = +r.min + (flip ? 1 - f : f) * (r.max - r.min); state.tune[k] = +r.value; drawPads(); liveDrag(); },
+        set: (f) => { r.value = +r.min + (flip ? 1 - f : f) * (r.max - r.min); state.tune[k] = +r.value; drawPads(); }, live: true, // the pad relights once per frame for both axes
         commit: () => 'live', text: () => inp.value + LIGHT_U[k] }; }
     if (kind === 'surf') { const inp = document.querySelector(`[data-sin="${k}"]`); if (!inp) return null;
       return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
         get: () => (k === 'grain' && state.surf.style === 'none') ? 0 : state.surf[k],
-        set: (f) => { const s = state.surf; s[k] = cl01(f); if (k === 'grain' && s.style === 'none' && s.grain > 0.02) s.style = 'vdi'; syncSurf(); liveDrag(); },
+        set: (f) => { const s = state.surf; s[k] = cl01(f); if (k === 'grain' && s.style === 'none' && s.grain > 0.02) s.style = 'vdi'; syncSurf(); }, live: true,
         commit: () => 'live', text: () => inp.value + '%' }; }
     if (kind === 'fx') { const inp = document.querySelector(`[data-fin="${k}"]`); if (!inp) return null;
       return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
@@ -1984,7 +1984,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
       return { id, src: sw.closest('.csw'), label: name, swatch: k,
         icon: () => `<span class="ucsw${offOf(k) ? ' off' : ''}" style="--c:${state[k]}"><input type="color" value="${state[k]}" data-ucin="${k}" aria-label="${name}: pick a colour"></span>`, // a click opens the swatches, like the panel's
         get: () => chsv[k].h / 360,
-        set: (f) => { const c = monoOf(k) ? { ...cmem[k] } : { ...chsv[k] }; c.h = Math.min(359.9, Math.max(0, f * 360)); chsv[k] = c; state[k] = hsvToHex(c); if (offOf(k)) state[k] = '#fefefe'; syncColor(); liveDrag(); },
+        set: (f) => { const c = monoOf(k) ? { ...cmem[k] } : { ...chsv[k] }; c.h = Math.min(359.9, Math.max(0, f * 360)); chsv[k] = c; state[k] = hsvToHex(c); if (offOf(k)) state[k] = '#fefefe'; syncColor(); }, live: true,
         commit: () => 'live', text: () => offOf(k) ? 'Off' : state[k].slice(1).toUpperCase() }; }
     return null;
   }
@@ -2013,7 +2013,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     shown[i] = '';
   }
   function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
-    const sp = span(), f = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5));
+    const sp = span(), f = C.map((c, i) => (usable(c) ? cl01(ball.on ? ball.x[i] : c.get()) : 0.5)); // while the ball moves it is drawn where it IS, unstepped
     if (UP.classList.contains('none') !== (!C[0] && !C[1])) UP.classList.toggle('none');
     const key = f.join(); if (key !== dot) { dot = key; const d = UP.firstElementChild; d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
     for (const i of [0, 1]) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
@@ -2031,17 +2031,35 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
 
   // the pad: x drives slot 1, y slot 2 (top = the slider's maximum); release commits, exactly like the slider would
   const at = (e) => { const r = UP.getBoundingClientRect(), sp = span(); return [(e.clientX - r.left - PAD.lo) / sp, 1 - (e.clientY - r.top - PAD.lo) / sp]; };
-  const drive = (fx, fy) => { const f = [fx, fy]; for (const i of [0, 1]) if (usable(C[i])) C[i].set(cl01(f[i])); paint(); };
+  // the control ball has a little weight: it follows the pointer on a critically damped spring (no overshoot, ~0.25 s to
+  // settle), and the values follow the BALL, once per frame. A burst of pointer events (120 Hz trackpads send two or
+  // three a frame) is one update, the two axes relight together, and the ease gives the preview the frames it needs.
+  // Letting go, the ball glides to where you left it and the exact render starts when it comes to rest.
+  const W = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 15; // spring rate (1/s): 0 = no weight, instant
+  const ball = { on: false, x: [0.5, 0.5], v: [0, 0], to: [0.5, 0.5], held: false, raf: 0, t: 0 };
+  const drive = (f) => { let live = false; for (const i of [0, 1]) if (usable(C[i])) { C[i].set(cl01(f[i])); live ||= !!C[i].live; } if (live) liveDrag(); paint(); };
   const commit = () => { let live = false; for (const c of C) if (usable(c)) live = c.commit() === 'live' || live; if (live) liveRelease(); };
+  function roll(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - ball.t) / 1000)); ball.t = now;
+    for (const i of [0, 1]) { const d = ball.to[i] - ball.x[i]; if (!W) { ball.x[i] = ball.to[i]; ball.v[i] = 0; continue; }
+      ball.v[i] += (W * W * d - 2 * W * ball.v[i]) * dt; ball.x[i] += ball.v[i] * dt; } // semi-implicit Euler: stable at any frame rate
+    const rest = [0, 1].every((i) => Math.abs(ball.to[i] - ball.x[i]) < 0.0015 && Math.abs(ball.v[i]) < 0.02);
+    if (rest) ball.x = [...ball.to];
+    if (ball.x[0] !== ball.last?.[0] || ball.x[1] !== ball.last?.[1]) { ball.last = [...ball.x]; drive(ball.x); } // a still ball costs nothing
+    if (rest && !ball.held) { ball.on = false; ball.raf = 0; dot = ''; paint(); commit(); return; } // at rest and let go: the exact render
+    ball.raf = requestAnimationFrame(roll);
+  }
+  const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held;
+    if (!ball.on) { ball.on = true; ball.x = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5)); ball.v = [0, 0]; ball.last = null; }
+    if (!ball.raf) { ball.t = performance.now(); ball.raf = requestAnimationFrame(roll); } };
   const cap = (fn, id) => { try { UP[fn](id); } catch {} };
   UP.onpointerdown = (e) => { if (e.button > 0 || !(usable(C[0]) || usable(C[1]))) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
-    lockDrag(true); cap('setPointerCapture', e.pointerId); drive(...at(e)); };
-  UP.onpointermove = (e) => { if (UP.hasPointerCapture(e.pointerId)) drive(...at(e)); };
+    lockDrag(true); cap('setPointerCapture', e.pointerId); aim(at(e), true); };
+  UP.onpointermove = (e) => { if (UP.hasPointerCapture(e.pointerId)) aim(at(e), true); };
   UP.onpointerup = (e) => { if (UP.hasPointerCapture(e.pointerId)) cap('releasePointerCapture', e.pointerId); };
-  UP.onlostpointercapture = () => { lockDrag(false); commit(); };
-  let keyQ = 0;
+  UP.onlostpointercapture = () => { lockDrag(false); if (ball.on) aim(ball.to, false); }; // glide to rest, then commit
   UP.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
-    const m = e.shiftKey ? 0.1 : 0.02, f = C.map((c) => (usable(c) ? c.get() : 0.5)); drive(f[0] + d[0] * m, f[1] + d[1] * m); clearTimeout(keyQ); keyQ = setTimeout(commit, 300); };
+    const m = e.shiftKey ? 0.1 : 0.02, f = ball.on ? ball.to : C.map((c) => (usable(c) ? c.get() : 0.5)); aim([f[0] + d[0] * m, f[1] + d[1] * m], false); };
 
   // drag an icon: from the right-hand panel into a slot, from one slot to the other (they swap), or out of a slot (it empties)
   let pick = null;
