@@ -1966,16 +1966,19 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     host.querySelector(':scope > .ulit')?.remove(); const box = document.createElement('div'); box.className = 'ulit'; box.setAttribute('aria-hidden', 'true');
     const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; d.innerHTML = '<span class="lb"></span><span class="lt"></span>'; box.appendChild(d); return d; }); // each lit dot: a turquoise and a blue layer
     host.appendChild(box); const g0 = new Float32Array(pts.length), t0 = new Float64Array(pts.length);
-    return { hit(k, g) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own
-      const now = performance.now(), dur = g > 0.6 ? 1600 : 1870, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
+    return { hit(k, g, o = {}) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own. o: { delay, dur } (ms)
+      const now = performance.now() + (o.delay || 0), dur = o.dur || (g > 0.6 ? 1600 : 1870), cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
       g0[k] = g; t0[k] = now; LIT.until = Math.max(LIT.until, now + dur); const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
-      const d = els[k], B = d.firstChild, T = d.lastChild; // the turquoise sits on top of the blue for (const x of [d, T, B]) x.getAnimations().forEach((y) => y.cancel());
+      const d = els[k], B = d.firstChild, T = d.lastChild; for (const x of [d, T, B]) x.getAnimations().forEach((y) => y.cancel()); // (the turquoise sits on top of the blue)
       // opacity and scale only (the compositor plays them, render or not), no echoes: the dot jumps to its size and
       // a saturated neon turquoise; the COLOUR leaves first (by ~40%), handing over to the matrix blue, and the SIZE
       // lingers longest, shrinking back to the 1 px dot as the blue goes out
-      d.animate([{ transform: `scale(${s})`, easing: 'cubic-bezier(.5, 0, .5, 1)' }, { transform: 'scale(0.2)' }], { duration: dur });
-      T.animate([{ opacity: e, easing: 'cubic-bezier(.3, .6, .4, 1)' }, { offset: 0.4, opacity: 0 }, { opacity: 0 }], { duration: dur });
-      B.animate([{ opacity: e }, { offset: 0.7, opacity: e * 0.8 }, { opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.4, 0, .6, 1)' }); } };
+      const tm = { duration: dur, delay: o.delay || 0 };
+      d.animate([{ transform: `scale(${s})`, easing: 'cubic-bezier(.5, 0, .5, 1)' }, { transform: 'scale(0.2)' }], tm);
+      T.animate([{ opacity: e, easing: 'cubic-bezier(.3, .6, .4, 1)' }, { offset: 0.4, opacity: 0 }, { opacity: 0 }], tm);
+      B.animate([{ opacity: e }, { offset: 0.7, opacity: e * 0.8 }, { opacity: 0 }], { ...tm, easing: 'cubic-bezier(.4, 0, .6, 1)' }); },
+      wave() { // a small, soft wave of light up the matrix, row by row from the bottom: something just clicked into place
+        const n = Math.round(Math.sqrt(els.length)); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = n - 1 - j; this.hit(j * n + i, 0.42 - 0.12 * r / n, { delay: r * 26, dur: 520 }); } } };
   }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
@@ -2190,8 +2193,8 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     p.ghost.remove(); document.body.classList.remove('icondrag'); lockDrag(false); p.srcEl.classList.remove('srcdrag');
     for (const o of slots) o.classList.remove('over', 'from');
     const pv = preview; preview = null; for (const o of slots) o.classList.remove('incoming');
-    if (s) { const i = +s.dataset.slot; if (p.from >= 0 && p.from !== i) { const other = ids[i]; ids[i] = p.id; C[i] = chan(p.id); ids[p.from] = other; C[p.from] = other ? chan(other) : null; paintSlot(i, !pv); paintSlot(p.from); save(); dot = ''; paint(); } // the swap you saw is the swap you get
-      else if (p.from < 0) place(i, p.id); else for (let k = 0; k < NS; k++) paintSlot(k); }
+    if (s) { const i = +s.dataset.slot; if (p.from >= 0 && p.from !== i) { const other = ids[i]; ids[i] = p.id; C[i] = chan(p.id); ids[p.from] = other; C[p.from] = other ? chan(other) : null; paintSlot(i, !pv); paintSlot(p.from); save(); dot = ''; paint(); M.L?.wave(); } // the swap you saw is the swap you get
+      else if (p.from < 0) { place(i, p.id); M.L?.wave(); } else for (let k = 0; k < NS; k++) paintSlot(k); }
     else if (p.from >= 0 && !cancel) { for (let k = 0; k < NS; k++) paintSlot(k); place(p.from, null); } // dragged out of its slot: the slot is empty again
     else for (let k = 0; k < NS; k++) paintSlot(k);
     // the click that follows a drag must not open the colour swatches or focus the slider
