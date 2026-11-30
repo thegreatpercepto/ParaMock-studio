@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en" class="boot">
+<script>try { if (localStorage.getItem('upad:open') !== '0') document.documentElement.classList.add('upad'); } catch { document.documentElement.classList.add('upad'); }</script>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -237,6 +238,48 @@
   .pad { position: relative; flex: none; width: 100%; aspect-ratio: 1; height: auto; box-sizing: border-box; border-radius: 0; border: 0; background: transparent center / 100% 100% no-repeat; cursor: crosshair; touch-action: none; }
   .pad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; } /* the slider thumb, exactly */
   .pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+
+  /* ---------- universal pad: a docked panel beside the right-hand one, the same width. One big square XY pad and two
+     axis slots; drag any slider's icon from the panel into a slot and the pad drives that value (both ways) ---------- */
+  html.upad .app, html.upad .skel { grid-template-columns: 56px minmax(0, 1fr) 288px 288px; }
+  html:not(.upad) :is(#upanel, .sk-upad) { display: none; }
+  .upanel { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 15px 16px; overflow-y: auto; min-width: 0; } /* 287 inside: card 257, pad 235 = 13 + 6 x 37, dots symmetric */
+  .upanel .hd { align-items: center; height: 26px; margin-bottom: 8px; }
+  .upanel .hd h2 { white-space: nowrap; flex: none; } .upanel .hd .val { color: var(--fg-3); font-weight: 400; }
+  .ucard { gap: 8px; }
+  .xpad { position: relative; width: 235px; height: 235px; margin: 0 auto 4px; background: transparent center / 100% 100% no-repeat; cursor: grab; touch-action: none; }
+  .xpad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
+  .xpad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .xpad.none i { display: none; } .xpad.none { cursor: default; }
+  .xpad .uhint { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 40px; text-align: center; font-size: 12px; line-height: 16px; color: var(--fg-2); pointer-events: none; }
+  .xpad:not(.none) .uhint { display: none; }
+  .uslot { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--raise); color: var(--fg-2); transition: background-color var(--t-hover) var(--e-state), box-shadow var(--t-hover) var(--e-state); }
+  .uslot .uic { width: 18px; height: 18px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+  .uslot .uic svg { width: 18px; height: 18px; color: var(--fg); }
+  .uslot .unm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+  .uslot .uval { color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .uslot .uax { color: var(--fg-3); }
+  .uslot.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); } /* an empty slot: an outline waiting for an icon */
+  .uslot.empty .uic { cursor: default; } .uslot.empty .uic::before { content: ""; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--fg-3); opacity: .6; }
+  .uslot.empty .unm { color: var(--fg-2); }
+  .uslot.idle .unm, .uslot.idle .uval, .uslot.idle .uic { opacity: .45; } /* the slider is hidden for this item: the slot keeps it, the pad leaves it */
+  body.icondrag .uslot { box-shadow: inset 0 0 0 1px var(--accent); }
+  body.icondrag .uslot.over { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .uslot.from .uic { opacity: .25; }
+  .uslot.pop .uic { animation: upop var(--t-state) var(--e-state); }
+  @keyframes upop { from { transform: scale(1.35); } to { transform: scale(1); } }
+  .ucsw { width: 14px; height: 14px; border-radius: 3px; background: var(--c, #fff); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  .ucsw.off { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3); }
+  /* every slider's icon in the right-hand panel can be picked up: an open hand on hover */
+  :is(.sl.ic > svg, .padcol .fld > svg, .texsz > svg:first-child) { cursor: grab; }
+  .ughost { position: fixed; z-index: 1100; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: grid; place-items: center; border-radius: 9px; background: var(--raise-2); color: var(--fg); box-shadow: 0 0 0 1px var(--line-2), 0 10px 24px -6px rgba(0,0,0,.6); pointer-events: none; transform: scale(1.08); }
+  .ughost svg { width: 18px; height: 18px; }
+  .ughost.out { opacity: .55; } /* off every slot: letting go here leaves the slot empty */
+  .srcdrag { opacity: .35; }
+  #upadBtn[aria-pressed="true"] { color: var(--fg); background: var(--raise-2); }
+  @media (max-width: 900px) { html.upad .app { grid-template-columns: minmax(0, 1fr); } #upanel, #upadBtn { display: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .uslot.pop .uic { animation: none; } }
 
   [hidden] { display: none !important; }
 
@@ -491,6 +534,7 @@
     <div class="status" id="status" aria-live="polite"></div>
     <div class="out">
       <span id="log" aria-live="polite"></span><div class="savetoast" id="saveToast" role="status" aria-live="polite" hidden><span class="st-thumb" id="stThumb" aria-hidden="true"></span><div class="st-txt"><b>Saved</b><span id="stName"></span><span id="stWhere"></span></div><button class="iconbtn" id="stShow" type="button" aria-label="Show in Finder" data-tip="Show in Finder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></button><button class="iconbtn" id="stClose" type="button" aria-label="Dismiss" data-tip="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
+      <button class="iconbtn" id="upadBtn" type="button" aria-pressed="true" aria-controls="upanel" aria-label="Universal pad" data-tip="Universal pad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="14.5" cy="9.5" r="1.6" fill="currentColor" stroke="none"/></svg></button>
       <button class="iconbtn save" id="saveBtn" type="button" aria-label="Save look" data-tip="Save look"></button>
       <div class="seg" id="quality" role="group" aria-label="Size"></div>
       <button class="go" id="export" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</button>
@@ -535,6 +579,15 @@
       <div class="angles"><button class="tool" id="rulerTog" type="button" aria-pressed="true" aria-label="Rulers and guides" data-tip="Rulers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v5H9v11H4z"/><path d="M9 4v2.5M13 4v2.5M17 4v2.5M4 13h2.5M4 17h2.5"/></svg></button><button class="tool" id="loupeBtn" type="button" aria-pressed="false" aria-label="Loupe" data-tip="Loupe"></button><button class="tool" id="camBtn" type="button" aria-pressed="false" aria-label="Camera rotation: drag to turn and tilt, Shift to pan, scroll to zoom" data-tip="Camera rotation"></button><button class="tool" id="moveBtn" type="button" aria-pressed="false" aria-label="Camera move: drag to move up, down, left and right, scroll to move in and out" data-tip="Camera move"></button></div>
     </div>
   </main>
+
+  <section class="upanel" id="upanel" aria-label="Universal pad">
+    <div class="hd"><h2>Universal pad</h2><span class="val" id="upadSay"></span></div>
+    <div class="padcol ucard">
+      <div class="xpad none" id="uPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Universal pad: drag slider icons into the slots below"><i></i><span class="uhint">Drag a slider’s icon from the panel into a slot below</span></div>
+      <div class="uslot empty" data-axis="0" aria-label="Left-right slot"><span class="uic"></span><span class="unm">Left – right</span><span class="uval uax"></span></div>
+      <div class="uslot empty" data-axis="1" aria-label="Up-down slot"><span class="uic"></span><span class="unm">Up – down</span><span class="uval uax"></span></div>
+    </div>
+  </section>
 
   <aside aria-label="Look">
    <div class="scroll">
@@ -738,6 +791,7 @@
   <div class="sk-top"><i class="t" style="--d:0.04s"></i><i class="b" style="--d:0.08s"></i><i class="q" style="--d:0.10s"></i><i class="e" style="--d:0.12s"></i></div>
   <div class="sk-rail"><i style="--d:0.14s"></i><i style="--d:0.17s"></i><i style="--d:0.20s"></i><i style="--d:0.23s"></i></div>
   <div class="sk-main"><div class="sk-frame" style="--d:0.20s"></div><i class="v" style="--d:0.30s"></i></div>
+  <div class="sk-upad"></div>
   <div class="sk-aside"><i class="ar" style="--d:0.34s"><b></b><u></u></i><i class="hd" style="top:83px;--d:0.42s"><b style="width:35px"></b><u></u></i><i class="hd" style="top:132px;--d:0.48s"><b style="width:39px"></b><u></u></i><i class="hd" style="top:181px;--d:0.54s"><b style="width:36px"></b><u></u></i><i class="hd" style="top:230px;--d:0.60s"><b style="width:46px"></b><u></u></i><i class="hd" style="top:279px;--d:0.66s"><b style="width:31px"></b><u></u></i><i class="hd" style="top:328px;--d:0.72s"><b style="width:29px"></b><u></u></i><i class="hd" style="top:377px;--d:0.78s"><b style="width:46px"></b><u></u></i><i class="hd" style="top:426px;--d:0.84s"><b style="width:41px"></b><u></u></i></div>
 </div>
 <script>/* a start that never finishes (a script error) must not leave the studio hidden behind its placeholders */

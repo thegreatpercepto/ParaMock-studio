@@ -48,6 +48,14 @@ saturation and brightness in the Color panel.
   </tr>
 </table>
 
+### Universal pad
+
+A larger square pad sits beside the right-hand panel, at the same width, with two slots under it: left-right and up-down.
+Drag the icon of any slider in the panel (Position, Scene size, Texture size, Grain, Gloss, Light, Camera) or a colour
+swatch into a slot, and the pad drives that value. The panel follows the pad and the pad follows the panel. Drag an icon
+from one slot to the other to swap them, or out of the pad to empty its slot. A colour in a slot moves along its hue. The
+pad button in the top bar shows or hides the panel, and the slots are remembered in this browser.
+
 ### Looks
 
 <img src="docs/screenshots/ui-looks.jpg" alt="The Looks panel open beside the studio, with a grid of look thumbnails">

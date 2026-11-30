@@ -1932,3 +1932,152 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   $('devUrl').onfocus = (e) => e.target.select();
   addEventListener('beforeunload', () => { if (dev.es) navigator.sendBeacon?.('/device/stop'); });
 }
+
+// ---------- Universal pad: a docked panel beside the right-hand one, one big XY pad and two axis slots. Pick up any
+// slider's icon in the right-hand panel and drop it on a slot: the pad's left-right (slot 1) or up-down (slot 2) then
+// drives that value. Dragging an icon out of a slot empties it. The pad reads the value back every frame, so the panel
+// and the pad always agree, whichever one moved it.
+{
+  const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
+  const fire = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
+  const tipOf = (el) => (el?.closest('[data-tip]')?.dataset.tip || '').replace(/:.*$/, '');
+  const LIGHT_U = { turn: '°', height: '°', hard: '%', fill: '%' };
+  // one channel per control: a value 0..1, how to set it while dragging, how to commit it on release, and its readout
+  function chan(id) {
+    const [kind, k] = id.split(':');
+    if (kind === 'r') { const r = $(k); if (!r) return null; const src = r.closest('.sl, .texsz');
+      // pose and aperture commit through the live pipeline (their 'change' is a liveRelease); the rest rebuild on 'change'
+      const live = k.startsWith('pose-') || k === 't-aperture';
+      return { id, src, label: tipOf(r) || r.getAttribute('aria-label'), icon: () => src.querySelector('svg')?.outerHTML || '',
+        get: () => (r.value - r.min) / (r.max - r.min || 1),
+        set: (f) => { const v = +r.min + f * (r.max - r.min); if (Math.abs(v - r.value) < 1e-9) return; r.value = v; fire(r, 'input'); },
+        commit: () => live ? 'live' : (fire(r, 'change'), ''),
+        text: () => { if (k === 'texSize') return r.getAttribute('aria-valuetext') || ''; const o = outOf(r); return o ? (o.tagName === 'INPUT' ? o.value : o.textContent) : ''; } }; }
+    if (kind === 'light') { const r = rng(k), inp = document.querySelector(`[data-in="${k}"]`); if (!r || !inp) return null; const flip = k === 'hard';
+      return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
+        get: () => flip ? 1 - frac(k) : frac(k),
+        set: (f) => { r.value = +r.min + (flip ? 1 - f : f) * (r.max - r.min); state.tune[k] = +r.value; drawPads(); liveDrag(); },
+        commit: () => 'live', text: () => inp.value + LIGHT_U[k] }; }
+    if (kind === 'surf') { const inp = document.querySelector(`[data-sin="${k}"]`); if (!inp) return null;
+      return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
+        get: () => (k === 'grain' && state.surf.style === 'none') ? 0 : state.surf[k],
+        set: (f) => { const s = state.surf; s[k] = cl01(f); if (k === 'grain' && s.style === 'none' && s.grain > 0.02) s.style = 'vdi'; syncSurf(); liveDrag(); },
+        commit: () => 'live', text: () => inp.value + '%' }; }
+    if (kind === 'fx') { const inp = document.querySelector(`[data-fin="${k}"]`); if (!inp) return null;
+      return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
+        get: () => state.fx[k] ?? 0, set: (f) => { state.fx[k] = cl01(f); syncFx(); }, commit: () => '', text: () => inp.value + '%' }; }
+    if (kind === 'tint') { const sw = document.querySelector(`[data-cin="${k}:pick"]`); if (!sw) return null; const name = k === 'bgTint' ? 'Background hue' : 'Set hue';
+      // a colour on one axis is its hue: the colour keeps its saturation and brightness (a grey or no colour picks up the last colour used)
+      return { id, src: sw.closest('.csw'), label: name, swatch: k,
+        icon: () => `<span class="ucsw${offOf(k) ? ' off' : ''}" style="--c:${state[k]}"></span>`,
+        get: () => chsv[k].h / 360,
+        set: (f) => { const c = monoOf(k) ? { ...cmem[k] } : { ...chsv[k] }; c.h = Math.min(359.9, Math.max(0, f * 360)); chsv[k] = c; state[k] = hsvToHex(c); if (offOf(k)) state[k] = '#fefefe'; syncColor(); liveDrag(); },
+        commit: () => 'live', text: () => offOf(k) ? 'Off' : state[k].slice(1).toUpperCase() }; }
+    return null;
+  }
+  // which control an icon in the right-hand panel belongs to
+  function idOf(el) {
+    const csw = el.closest('.csw'); if (csw) { const k = csw.querySelector('input')?.dataset.cin?.split(':')[0]; return k ? 'tint:' + k : null; }
+    const svg = el.closest('svg'); if (!svg) return null; const host = svg.parentElement;
+    if (host.matches('.sl.ic')) { const r = host.querySelector('input[type=range]'); return r?.id ? 'r:' + r.id : null; }
+    if (host.matches('.texsz')) return 'r:texSize';
+    if (host.matches('.padcol .fld')) { const i = host.querySelector('input'); if (!i) return null;
+      return i.dataset.in ? 'light:' + i.dataset.in : i.dataset.sin ? 'surf:' + i.dataset.sin : i.dataset.fin ? 'fx:' + i.dataset.fin : null; }
+    return null;
+  }
+  let ids = [null, null]; try { const v = JSON.parse(localStorage.getItem('upad:slots') || '[]'); if (Array.isArray(v)) ids = [0, 1].map((i) => (typeof v[i] === 'string' && chan(v[i]) ? v[i] : null)); } catch {}
+  let C = ids.map((id) => id && chan(id));
+  const save = () => { try { localStorage.setItem('upad:slots', JSON.stringify(ids)); } catch {} };
+  const usable = (c) => !!c && !c.src?.closest('[hidden]'); // a slider hidden for this item stays in its slot, but the pad leaves it
+  let shown = ['', ''], dot = '';
+  function paintSlot(i, pop) {
+    const s = slots[i], c = C[i];
+    s.classList.toggle('empty', !c); s.classList.toggle('idle', !!c && !usable(c));
+    s.querySelector('.uic').innerHTML = c ? c.icon() : '';
+    s.querySelector('.unm').textContent = c ? c.label : AX[i];
+    const v = s.querySelector('.uval'); v.classList.toggle('uax', !c); v.textContent = c ? c.text() : (i ? '↕' : '↔');
+    s.setAttribute('aria-label', (i ? 'Up-down' : 'Left-right') + ' slot: ' + (c ? c.label : 'empty'));
+    if (pop) { s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); }
+    shown[i] = '';
+  }
+  function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
+    const span = PAD.lo + 6 * Math.floor((UP.clientWidth - 12) / 6) - PAD.lo, f = C.map((c) => (usable(c) ? cl01(c.get()) : 0.5));
+    if (UP.classList.contains('none') !== (!C[0] && !C[1])) UP.classList.toggle('none');
+    const key = f.join(); if (key !== dot) { dot = key; const d = UP.firstElementChild; d.style.left = PAD.lo + f[0] * span + 'px'; d.style.top = PAD.lo + (1 - f[1]) * span + 'px'; }
+    for (const i of [0, 1]) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
+      if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) slots[i].querySelector('.uic').innerHTML = c.icon(); } }
+    const vt = C.map((c, i) => (c ? `${c.label} ${c.text()}` : `${AX[i]} empty`)).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
+    const say = $('upadSay'), st = C[0] || C[1] ? C.map((c) => (c ? c.label : '–')).join(' / ') : ''; if (say.textContent !== st) say.textContent = st; // unchanged text is never rewritten (a rewrite is a DOM change)
+  }
+  const loop = () => { if (document.documentElement.classList.contains('upad')) paint(); requestAnimationFrame(loop); };
+  function place(i, id) { // put a control in slot i (null empties it); the same control never sits in both slots
+    const j = 1 - i; if (id && ids[j] === id) { ids[j] = ids[i]; C[j] = C[i]; paintSlot(j, !!ids[j]); }
+    ids[i] = id; C[i] = id ? chan(id) : null; paintSlot(i, !!id); save(); dot = ''; paint();
+  }
+  for (const i of [0, 1]) paintSlot(i);
+  padGrid(UP); new ResizeObserver(() => { padGrid(UP); dot = ''; }).observe(UP);
+  requestAnimationFrame(loop);
+
+  // the pad: x drives slot 1, y slot 2 (top = the slider's maximum); release commits, exactly like the slider would
+  const at = (e) => { const r = UP.getBoundingClientRect(), span = 6 * Math.floor((UP.clientWidth - 12) / 6); return [(e.clientX - r.left - PAD.lo) / span, 1 - (e.clientY - r.top - PAD.lo) / span]; };
+  const drive = (fx, fy) => { const f = [fx, fy]; for (const i of [0, 1]) if (usable(C[i])) C[i].set(cl01(f[i])); paint(); };
+  const commit = () => { let live = false; for (const c of C) if (usable(c)) live = c.commit() === 'live' || live; if (live) liveRelease(); };
+  const cap = (fn, id) => { try { UP[fn](id); } catch {} };
+  UP.onpointerdown = (e) => { if (e.button > 0 || !(usable(C[0]) || usable(C[1]))) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
+    lockDrag(true); cap('setPointerCapture', e.pointerId); drive(...at(e)); };
+  UP.onpointermove = (e) => { if (UP.hasPointerCapture(e.pointerId)) drive(...at(e)); };
+  UP.onpointerup = (e) => { if (UP.hasPointerCapture(e.pointerId)) cap('releasePointerCapture', e.pointerId); };
+  UP.onlostpointercapture = () => { lockDrag(false); commit(); };
+  let keyQ = 0;
+  UP.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
+    const m = e.shiftKey ? 0.1 : 0.02, f = C.map((c) => (usable(c) ? c.get() : 0.5)); drive(f[0] + d[0] * m, f[1] + d[1] * m); clearTimeout(keyQ); keyQ = setTimeout(commit, 300); };
+
+  // drag an icon: from the right-hand panel into a slot, from one slot to the other (they swap), or out of a slot (it empties)
+  let pick = null;
+  const slotAt = (x, y) => slots.find((s) => { const r = s.getBoundingClientRect(); return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6; });
+  function start(e, id, from, srcEl, html) {
+    if (e.button > 0) return; e.preventDefault(); e.stopPropagation();
+    pick = { id, from, srcEl, html, x: e.clientX, y: e.clientY, on: false, pid: e.pointerId };
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (!document.documentElement.classList.contains('upad')) return;
+    const sl = e.target.closest?.('.uslot'); if (sl) { const i = +sl.dataset.axis; if (C[i] && e.target.closest('.uic')) start(e, ids[i], i, sl, C[i].icon()); return; }
+    if (!e.target.closest?.('aside')) return;
+    const t = e.target.closest('.csw') || e.target.closest('svg'); if (!t) return;
+    const id = idOf(t); if (!id) return; const c = chan(id); if (!c) return;
+    // a colour swatch is also its picker: only a drag picks it up, a plain click still opens the swatches
+    if (t.matches('.csw')) { pick = { id, from: -1, srcEl: t, html: c.icon(), x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, soft: true }; return; }
+    start(e, id, -1, t, c.icon());
+  }, true);
+  addEventListener('pointermove', (e) => {
+    if (!pick || e.pointerId !== pick.pid) return;
+    if (!pick.on) { if (Math.hypot(e.clientX - pick.x, e.clientY - pick.y) < 4) return;
+      pick.on = true; const g = pick.ghost = document.createElement('div'); g.className = 'ughost'; g.innerHTML = pick.html; document.body.appendChild(g);
+      document.body.classList.add('icondrag'); lockDrag(true); hideTip?.();
+      if (pick.from >= 0) slots[pick.from].classList.add('from'); else pick.srcEl.classList.add('srcdrag'); }
+    e.preventDefault();
+    pick.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) scale(1.08)`;
+    const s = slotAt(e.clientX, e.clientY); for (const o of slots) o.classList.toggle('over', o === s);
+    pick.ghost.classList.toggle('out', !s && pick.from >= 0);
+  }, { passive: false });
+  const end = (e, cancel) => {
+    if (!pick || e.pointerId !== pick.pid) return; const p = pick; pick = null;
+    if (!p.on) return; // a plain click: nothing was dragged
+    const s = cancel ? null : slotAt(e.clientX, e.clientY);
+    p.ghost.remove(); document.body.classList.remove('icondrag'); lockDrag(false); p.srcEl.classList.remove('srcdrag');
+    for (const o of slots) o.classList.remove('over', 'from');
+    if (s) { const i = +s.dataset.axis; if (p.from >= 0 && p.from !== i) { const other = ids[i]; ids[p.from] = null; C[p.from] = null; place(i, p.id); if (other) place(p.from, other); else paintSlot(p.from); save(); } else if (p.from < 0) place(i, p.id); }
+    else if (p.from >= 0 && !cancel) place(p.from, null); // dragged out of its slot: the slot is empty again
+    // the click that follows a drag must not open the colour swatches or focus the slider
+    const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 0); // only the click this release makes
+  };
+  addEventListener('pointerup', (e) => end(e, false));
+  addEventListener('pointercancel', (e) => end(e, true));
+  // a colour swatch drag: its picker must not open when the pointer was dragged away
+  document.addEventListener('click', (e) => { if (e.target.closest?.('.csw') && pick?.on) e.preventDefault(); }, true);
+
+  // show / hide the panel (remembered); the frame refits to the space left
+  const btn = $('upadBtn'), setOpen = (on) => { document.documentElement.classList.toggle('upad', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('upad:open', on ? '1' : '0'); } catch {} if (on) { padGrid(UP); dot = ''; } };
+  btn.onclick = () => setOpen(!document.documentElement.classList.contains('upad'));
+  btn.setAttribute('aria-pressed', String(document.documentElement.classList.contains('upad')));
+}
