@@ -9,6 +9,7 @@ All notable changes to ParaMock. Versions follow [semantic versioning](https://s
 - Export in the browser: the house colour grade ported from Python (matches it to within a level).
 - Your own textures and 3D relief surfaces made in the browser, kept in this browser.
 - Looks kept in the browser on the web.
+- 44 built-in looks (studio/looks.json), added to every browser; a built-in look you delete stays deleted.
 - Start-up placeholders that slide into place, and the ParaMock icon.
 
 ### Not in the web version yet
