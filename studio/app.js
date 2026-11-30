@@ -1956,21 +1956,25 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // the streak's profile across the ball's path (d = px from it): a narrow bright core, then wide, low shoulders, so
   // the dots right on the path shine and the ones beside it only glow (never near the core's brightness)
   const streak = (d) => 0.9 * Math.exp(-((d / 9) ** 2)) + 0.28 * Math.max(0, 1 - d / 64) ** 2;
-  function litDot(c, x, y, g) { // a lit dot: its 1 px core brightens; a faint 3 px halo makes it read a hair bigger (still on the pixel grid)
+  function litDot(c, x, y, g) { // a lit dot, round like the resting ones and on the same centre: its core brightens; a
+    // faint ring round it makes it read a hair bigger
     const col = ACC.map((v, q) => Math.round(v + (HOT[q] - v) * g)).join(',');
-    if (g > 0.35) { c.fillStyle = `rgba(${col},${(0.35 * (g - 0.35) / 0.65).toFixed(3)})`; c.fillRect(x - 1.5, y - 1.5, 3, 3); }
-    c.fillStyle = `rgb(${col})`; c.fillRect(x - 0.5, y - 0.5, 1, 1); }
+    if (g > 0.35) { c.fillStyle = `rgba(${col},${(0.35 * (g - 0.35) / 0.65).toFixed(3)})`; c.beginPath(); c.arc(x, y, 1.5, 0, 2 * Math.PI); c.fill(); }
+    c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(x, y, 0.5, 0, 2 * Math.PI); c.fill(); }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
     if (w !== M.w || dpr !== M.dpr) { M.w = w; M.dpr = dpr; M.n = Math.floor((w - 13) / STEP) + 1; const N = M.n * M.n;
       cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); M.g = new Float32Array(N); }
-    drawDots();
+    if (UP.dataset.grid !== w + 'x' + dpr) { UP.dataset.grid = w + 'x' + dpr; const c = []; // the resting matrix: the SAME svg the panel's pads use (r 0.5 dots on half-pixel centres), so the two render alike
+      for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) c.push(`<circle cx="${PAD.lo + i * STEP}" cy="${PAD.lo + j * STEP}" r="0.5"/>`);
+      UP.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}' viewBox='0 0 ${w} ${w}' fill='${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()}'>${c.join('')}</svg>`)}")`; }
+    cv.style.width = cv.style.height = w + 'px'; drawDots();
   }
-  function drawDots() {
+  function drawDots() { // only the lit dots: the resting ones are the background
     const { n, dpr } = M; cx2.setTransform(dpr, 0, 0, dpr, 0, 0); cx2.clearRect(0, 0, M.w, M.w);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, g = M.g[k], s = 1;
       const x = PAD.lo + i * STEP, y = PAD.lo + j * STEP;
-      if (g > 0.004) litDot(cx2, x, y, g); else { cx2.fillStyle = 'rgb(61,139,255)'; cx2.fillRect(x - s / 2, y - s / 2, s, s); } }
+      if (g > 0.004) litDot(cx2, x, y, g); }
   }
   function dotsTick(now) { // one frame of the trail; keeps itself running until everything has settled
     const dt = Math.min(0.05, Math.max(0.001, (now - M.t) / 1000)); M.t = now; const { n } = M; if (!n) return (M.run = 0);
