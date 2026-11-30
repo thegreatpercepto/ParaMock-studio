@@ -2,7 +2,7 @@
 
 # ParaMock
 
-Photoreal product mockups in a 3D studio, in your browser. Put your design on a phone, a panel, a poster, a frame or packaging,
+Photoreal product mockups in a 3D studio, in your browser. Put your design on an iPhone, a poster or a virtual screen panel,
 set it on a plinth, table, niche or seamless backdrop, light it, frame it, and export a graded PNG.
 
 - **A texture library built in:** 27 photo materials made from real photographs (woods, metals, fabrics, leathers, card)
@@ -13,10 +13,21 @@ set it on a plinth, table, niche or seamless backdrop, light it, frame it, and e
   The Mac app and a local copy run with no internet connection.
 - **Private:** your designs and exports stay on your device.
 
+<img src="docs/screenshots/gloss-on-white-facets.jpg" alt="An iPhone on a faceted plinth, the Gloss on White Facets look">
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/brass-on-black-cushion.jpg" alt="Brass on Black Cushion"></td>
+    <td><img src="docs/screenshots/speckled-basin-ice-blue.jpg" alt="Speckled Basin, Ice Blue"></td>
+    <td><img src="docs/screenshots/black-waves-from-above.jpg" alt="Black Waves from Above"></td>
+  </tr>
+</table>
+
+<sub>Each image is a straight export from ParaMock with one of its built-in looks.</sub>
+
 ## What it does
 
-- **Objects:** iPhone 18 Pro and the foldable iPhone Duo, a virtual panel for any flat design, a 50 × 70 cm paper poster
-  (stock, crumples, curls, folds), a picture frame, a business card, and packaging: box, mailer box, jar and cream jar.
+- **Objects:** an iPhone, a 50 × 70 cm paper poster (stock, crumples, curls, folds), and a virtual screen panel for any flat design.
 - **Sets and surfaces:** plinth, table, niche, pedestal, shelf and a seamless studio, with sculpted relief surfaces and photo materials.
 - **Your own textures:** turn a photo into a tileable material, or into a 3D relief surface for the studio. Made on your device.
 - **Light, camera, lens:** a studio light rig, focal lengths from 18 to 200 mm, depth of field, lens distortion, colour fringing, vignette, film grain.
@@ -63,6 +74,7 @@ HEIC photos (from an iPhone) can be read by Safari only; elsewhere, save them as
 studio/        the app: index.html, app.js (UI), core.js (scenes), develop.js (export grade), texture-import.js,
                looks.json (the built-in looks), server.py (the Mac app's local server)
 studio/tex/    textures, relief thumbnails, photo materials
+docs/          README screenshots
 pipeline/      Python: the export grade (grade.py, develop.py), texture tools, icon generator
 build/         the Mac app (launcher, Info.plist, icon, build script)
 house_style.json   the shared look: light rig, materials, colour grade
