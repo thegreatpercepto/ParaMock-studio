@@ -128,7 +128,13 @@ const SAVED = ['sceneSize', 'object', 'shot', 'look', 'mode', 'scene', 'surface'
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
 const boots = +(store.get(BOOT_KEY) || 0); store.set(BOOT_KEY, String(boots + 1));
 const safeStart = boots >= 2;
+// First start (nothing autosaved yet): the studio opens on the built-in look START_LOOK instead of the bare defaults.
+// It goes through the same checks as a restored state below, so a missing finish or surface can't break the start.
+const START_LOOK = 'u-mwzm8ojq'; // Brass Ripple, Low Key (studio/looks.json)
+const startLook = store.get(SAVE_KEY) ? null : await fetch(new URL('looks.json', import.meta.url)).then((r) => (r.ok ? r.json() : null))
+  .then((f) => f?.looks?.find((l) => l && l.id === START_LOOK && l.s) || null).catch(() => null);
 { let r = null; try { r = JSON.parse(store.get(SAVE_KEY) || 'null'); } catch {}
+  if (!r && startLook) r = JSON.parse(JSON.stringify(startLook.s));
   const ok = { object: (v) => ACTIVE_OBJECTS.has(v), shot: (v) => v in SHOTS, look: (v) => v in LOOKS, mode: (v) => v in MODES, scene: (v) => v in SCENES, surface: (v) => v in SURFACES,
     backdrop: (v) => v in BACKDROPS, fmt: (v) => v in FORMATS, quality: (v) => v in QUALITY, glass: (v) => ['off', 'glossy', 'matte'].includes(v), texSize: (v) => ['small', 'medium', 'big'].includes(v),
     aperture: (v) => typeof v === 'number', focus: (v) => v === null || (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)), pose: (v) => v && typeof v === 'object' && ['x', 'y', 'z', 'elev'].every((k) => typeof (v[k] ?? 0) === 'number'), focal: (v) => ['18', '24', '35', '50', '85', '135', '200'].includes(String(v)), spot: (v) => typeof v === 'number', sceneSize: (v) => typeof v === 'number' && v >= 50 && v <= 200, bgTint: (v) => /^#[0-9a-f]{6}$/i.test(v), setTint: (v) => /^#[0-9a-f]{6}$/i.test(v) };
@@ -1459,6 +1465,7 @@ let userLooks = readJ(LOOKS_KEY, []).filter((l) => l && l.id && l.s), thumbs = r
 const allLooks = () => [DEFAULT_LOOKS[0], ...userLooks.filter((l) => l.top), ...DEFAULT_LOOKS.slice(1), ...userLooks.filter((l) => !l.top)];
 const canonOf = new WeakMap(), canonLook = (s) => { if (!canonOf.has(s)) canonOf.set(s, canon(s)); return canonOf.get(s); };
 let loaded = null; // { id, sig }: the look last picked, and the state it loaded as (older looks gain new defaults on load)
+if (startLook) loaded = { id: startLook.id, sig: canon(nowLook()) }; // first start: the opening look shows as picked
 const matchOf = () => { const c = canon(nowLook());
   if (loaded && loaded.sig === c) return allLooks().find((l) => l.id === loaded.id) || null;
   return allLooks().find((l) => canonLook(l.s) === c) || null; };
