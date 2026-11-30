@@ -1588,7 +1588,18 @@ if (+(store.get('studio:thumbRev') || 0) < THUMB_REV) {
   for (const l of userLooks) delete l.thumb; thumbs = {}; idb('readwrite', (s) => s.delete('art')).catch(() => {});
   store.set(LOOKS_KEY, JSON.stringify(userLooks)); store.set(THUMB_KEY, '{}'); store.set('studio:thumbRev', String(THUMB_REV));
 }
-if (SERVER) fetch('/looks').then((r) => r.json()).then((f) => { // merge the file with this browser, then keep the file current
+// Built-in looks ship with the app (studio/looks.json): every browser gets the ones it doesn't have yet. A built-in look
+// you delete stays deleted (looksDeleted), and one made on a surface this browser doesn't have (your own imported
+// texture) is left out rather than shown with the wrong surface.
+const builtinLooks = fetch(new URL('looks.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((f) => {
+  if (!f || !Array.isArray(f.looks)) return;
+  const have = new Set(userLooks.map((l) => l.id)), gone = new Set(looksDeleted);
+  const add = f.looks.filter((l) => l && l.id && l.s && !have.has(l.id) && !gone.has(l.id) && (l.s.surface in SURFACES));
+  for (const [k, v] of Object.entries(f.thumbs || {})) if (!thumbs[k]) thumbs[k] = v;
+  if (add.length) userLooks = [...userLooks, ...add];
+  persistLooks(); syncLooks(true);
+}).catch(() => {}); // no built-in file: only your own looks
+if (SERVER) builtinLooks.then(() => fetch('/looks')).then((r) => r.json()).then((f) => { // merge the file with this browser, then keep the file current
   if (!f || !Array.isArray(f.looks)) return;
   looksDeleted = [...new Set([...looksDeleted, ...(f.deleted || [])])];
   const have = new Set(userLooks.map((l) => l.id)), gone = new Set(looksDeleted);
