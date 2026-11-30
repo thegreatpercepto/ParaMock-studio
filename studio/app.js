@@ -1954,7 +1954,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   // that moves, which is the point. (No per-frame drawing after release at all.)
   const M = { n: 0, w: 0, run: 0, bx: null, by: null, L: null };
   const ACC = [61, 139, 255]; // the matrix blue; the light itself is a light neon turquoise (css .ulit .lt)
-  const streak = (d) => Math.max(0, 1 - d / 40) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
+  const streak = (d) => Math.max(0, 1 - d / 48) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
   // the exact render takes the page's whole attention for a moment. A fade only runs on its own (on the compositor)
   // once the page has drawn a frame with it, so on release the render waits just that long -- until every lit dot's
   // fade has started -- and then the fade plays on, live and smooth, WHILE the render is busy.
@@ -1962,20 +1962,18 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     return { cancel: () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); clearTimeout(t); } }; };
   function lights(host, pts) { // pts: [[x, y], ...] dot centres in the pad (css px)
     host.querySelector(':scope > .ulit')?.remove(); const box = document.createElement('div'); box.className = 'ulit'; box.setAttribute('aria-hidden', 'true');
-    const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; d.innerHTML = '<span class="lt"></span><span class="lb"></span>'; box.appendChild(d); return d; }); // each lit dot: a turquoise and a blue layer
+    const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; d.innerHTML = '<span class="lb"></span><span class="lt"></span>'; box.appendChild(d); return d; }); // each lit dot: a turquoise and a blue layer
     host.appendChild(box); const g0 = new Float32Array(pts.length), t0 = new Float64Array(pts.length);
     return { hit(k, g) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own
-      const now = performance.now(), dur = g > 0.6 ? 1300 : 1700, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
+      const now = performance.now(), dur = g > 0.6 ? 1200 : 1400, cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
       g0[k] = g; t0[k] = now; LIT.until = Math.max(LIT.until, now + dur); const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
-      const d = els[k], T = d.firstChild, B = d.lastChild; for (const x of [d, T, B]) x.getAnimations().forEach((y) => y.cancel());
-      // three parts, opacity and scale only (the compositor plays them, render or not): the SIZE settles first (by ~45%),
-      // the colour shifts from light neon turquoise to the matrix blue as it fades, and the blue goes out last, with a
-      // tiny twinkle at the very end of the tail (timed a little differently per dot, so the tail sparkles)
-      d.animate([{ opacity: 1, transform: `scale(${s})`, easing: 'cubic-bezier(.3, .6, .4, 1)' }, { offset: 0.45, opacity: 1, transform: 'scale(0.2)' }, { opacity: 1, transform: 'scale(0.2)' }], { duration: dur });
-      T.animate([{ opacity: e, easing: 'cubic-bezier(.4, 0, .6, 1)' }, { opacity: 0, offset: 0.6 }, { opacity: 0 }], { duration: dur });
-      const tw = 0.78 + Math.random() * 0.1, lo = Math.max(0.05, e * 0.2);
-      B.animate(e > 0.25 ? [{ opacity: 0 }, { offset: 0.35, opacity: e * 0.9 }, { offset: tw, opacity: lo }, { offset: Math.min(0.96, tw + 0.05), opacity: Math.max(0.22, e * 0.55) }, { offset: Math.min(0.98, tw + 0.1), opacity: lo * 0.4 }, { opacity: 0 }]
-        : [{ opacity: 0 }, { offset: 0.35, opacity: e * 0.9 }, { opacity: 0 }], { duration: dur, easing: 'linear' }); } };
+      const d = els[k], B = d.firstChild, T = d.lastChild; // the turquoise sits on top of the blue for (const x of [d, T, B]) x.getAnimations().forEach((y) => y.cancel());
+      // opacity and scale only (the compositor plays them, render or not), no echoes: the dot jumps to its size and
+      // a saturated neon turquoise; the COLOUR leaves first (by ~40%), handing over to the matrix blue, and the SIZE
+      // lingers longest, shrinking back to the 1 px dot as the blue goes out
+      d.animate([{ transform: `scale(${s})`, easing: 'cubic-bezier(.5, 0, .5, 1)' }, { transform: 'scale(0.2)' }], { duration: dur });
+      T.animate([{ opacity: e, easing: 'cubic-bezier(.3, .6, .4, 1)' }, { offset: 0.4, opacity: 0 }, { opacity: 0 }], { duration: dur });
+      B.animate([{ opacity: e }, { offset: 0.7, opacity: e * 0.8 }, { opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.4, 0, .6, 1)' }); } };
   }
   function grid() {
     const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
@@ -1988,7 +1986,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
     const { n } = M; if (!n || !ball.on) { M.bx = M.by = null; return (M.run = 0); }
     const sp = span(), bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp, px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = bx; M.by = by;
     if (sl > 0.25) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
-      const u = Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)), d = Math.hypot(x0 - (px + u * sx), y0 - (py + u * sy)); if (d < 40) M.L.hit(j * n + i, streak(d)); }
+      const u = Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)), d = Math.hypot(x0 - (px + u * sx), y0 - (py + u * sy)); if (d < 48) M.L.hit(j * n + i, streak(d)); }
     M.run = requestAnimationFrame(dotsTick);
   }
   const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) M.run = requestAnimationFrame(dotsTick); };
@@ -2257,7 +2255,7 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   function litTick(el) { // while its handle moves: light the dots along the path (the fade itself runs on the compositor)
     const P = litOf(el); if (FEEL.el !== el || !P.w) { P.px = P.py = null; return (P.run = 0); }
     const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = P.px ?? bx, py = P.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; P.px = bx; P.py = by;
-    if (sl > 0.25) P.pts.forEach(([x0, y0], k) => { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 40) P.L.hit(k, streak(d)); });
+    if (sl > 0.25) P.pts.forEach(([x0, y0], k) => { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 48) P.L.hit(k, streak(d)); });
     P.run = requestAnimationFrame(() => litTick(el));
   }
   const litGo = (el) => { const P = litOf(el); if (!P.run && W) P.run = requestAnimationFrame(() => litTick(el)); };
