@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device Checks</title>
+<style>
+  :root { --bg: #111; --fg: #ccc; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 12px/1.5 ui-monospace, Menlo, monospace; }
+  iframe { width: 320px; height: 240px; border: 0; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<iframe id="f"></iframe>
+<script type="module">
+// iPhone 18 Pro + iPhone Duo in every angle on the seamless studio scene → renders/check/dev_<object>_<shot>.png
+const P = new URLSearchParams(location.search);
+const objs = (P.get('objects') || 'phone').split(','), shots = (P.get('shots') || 'hero_3q,standing,top_down,low_3q').split(',');
+const surfs = (P.get('surfaces') || 'plastic').split(','); // &surfaces=wave,dune → one render per surface
+const f = document.getElementById('f'), out = [];
+for (const object of objs) for (const shot of shots) for (const surface of surfs) {
+  const loaded = new Promise((r) => (f.onload = r));
+  f.src = 'render.html?' + new URLSearchParams({ scene: 'object', object, shot, set: P.get('set') || 'studio', look: P.get('look') || 'aluminium', surface,
+    w: 900, h: 675, spp: 64, send: 1, mode: 'opaque', out: 'renders/check', name: `dev_${object}_${shot}${surface === 'plastic' ? '' : '_' + surface}` });
+  await loaded;
+  out.push(await new Promise((res) => { const t = setInterval(() => { const d = f.contentWindow.__done; if (d) { clearInterval(t); res(d); } }, 300); }));
+  document.getElementById('log').textContent = out.join('\n');
+}
+window.__done = out;
+</script>
+</body>
+</html>

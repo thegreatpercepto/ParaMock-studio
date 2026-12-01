@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup Batch Render</title>
+<style>
+  :root { --bg: #0e0f0e; --fg: #a9aca6; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 12px/1.6 ui-monospace, Menlo, monospace; }
+  iframe { width: 640px; height: 480px; border: 0; display: block; margin-top: 12px; max-width: 100%; }
+</style>
+</head>
+<body>
+<div id="log"></div>
+<iframe id="f"></iframe>
+<script type="module">
+// Runs every library render in order. Plates first: phone renders composite onto them.
+const plate = (name, w, h, variant, out = 'backdrops', extra = {}) =>
+  ({ scene: 'terrain', variant, w, h, spp: 64, mode: 'opaque', out, name, ...extra });
+const phone = (shot, variant, mode, plateName, look = 'graphite') =>
+  ({ scene: 'phone', shot, variant, look, w: 2400, h: 1800, spp: 192, mode, out: 'renders/phone',
+     name: `phone_${shot}_${variant}` + (look === 'graphite' ? '' : `_${look}`), ...(plateName ? { plate: plateName } : {}) });
+
+// plate framing per shot: peaks must sit in the part of the frame the block leaves open
+const PLATE_TY = { hero_3q: 130, standing: 270 }; // top_down reuses hero's (floor covers it)
+const jobs = [
+  plate('grt_mountains_texture_3840x2160', 3840, 2160, 'set'),
+  plate('grt_mountains_quiet_3840x2160', 3840, 2160, 'quiet'),
+];
+for (const shot of ['hero_3q', 'standing']) for (const v of ['set', 'quiet'])
+  jobs.push(plate(`plate_${shot}_${v}`, 2400, 1800, v, 'renders/plates', { ty: PLATE_TY[shot] }));
+for (const shot of ['hero_3q', 'standing', 'top_down']) {
+  const ps = shot === 'top_down' ? 'hero_3q' : shot;
+  jobs.push(phone(shot, 'set', 'composite', `plate_${ps}_set`));
+  jobs.push(phone(shot, 'quiet', 'composite', `plate_${ps}_quiet`));
+  jobs.push(phone(shot, 'cutout', 'cutout'));
+  for (const look of ['matte_black', 'clay']) {
+    jobs.push(phone(shot, 'set', 'composite', `plate_${ps}_set`, look));
+    jobs.push(phone(shot, 'cutout', 'cutout', null, look));
+  }
+}
+const only = new URLSearchParams(location.search).get('only');
+const run = only ? jobs.filter((j) => j.name.includes(only)) : jobs;
+
+const log = document.getElementById('log'), f = document.getElementById('f');
+const results = [];
+for (const [i, j] of run.entries()) {
+  log.textContent = `${i + 1}/${run.length} ${j.name}\n` + results.join('\n');
+  const loaded = new Promise((res) => (f.onload = res));
+  f.src = 'render.html?' + new URLSearchParams({ ...j, send: 1 });
+  await loaded; // the old frame's __done must not count for this job
+  const r = await new Promise((res) => {
+    const t = setInterval(() => { const d = f.contentWindow && f.contentWindow.__done; if (d) { clearInterval(t); res(d); } }, 300);
+  });
+  results.push(r);
+}
+log.textContent = 'ALL DONE\n' + results.join('\n');
+window.__batchDone = results;
+</script>
+</body>
+</html>

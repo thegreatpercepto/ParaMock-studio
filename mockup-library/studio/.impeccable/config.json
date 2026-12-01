@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-26T11:01:32.543Z",
+        "reason": "assistant: neutral UI face chosen deliberately for an Operate-mode editor where the render leads"
+      }
+    ]
+  }
+}

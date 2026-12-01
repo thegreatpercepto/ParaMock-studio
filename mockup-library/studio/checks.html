@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual Checks</title>
+<style>
+  :root { --bg: #111; --fg: #ccc; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 12px/1.5 ui-monospace, Menlo, monospace; }
+  iframe { width: 320px; height: 240px; border: 0; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<iframe id="f"></iframe>
+<script type="module">
+// Graded check renders written to renders/check/: every backdrop plate on its own, then a spread
+// of object × scene × angle × finish composited over a backdrop exactly as the studio exports.
+const P = new URLSearchParams(location.search), only = P.get('only');
+const backdrops = ['spot', 'plain'];
+const shots = [
+  // object, scene, angle, finish, backdrop
+  ['phone', 'plinth', 'hero_3q', 'matte_black', 'plain'],
+  ['pouch', 'plinth', 'hero_3q', 'chrome', 'plain'],
+  ['book', 'table', 'top_down', 'sand', 'plain'],
+  ['banner', 'table', 'standing', 'gunmetal', 'plain'],
+  ['panel', 'shelf', 'hero_3q', 'soft_white', 'plain'],
+  ['jar', 'niche', 'hero_3q', 'ceramic', 'spot'],
+  ['card', 'shelf', 'standing', 'brass', 'plain'],
+  ['poster', 'pedestal', 'hero_3q', 'brass', 'spot'],
+  ['mailer', 'table', 'hero_3q', 'sand', 'plain'],
+];
+const f = document.getElementById('f'), out = [];
+async function job(q) {
+  const loaded = new Promise((r) => (f.onload = r));
+  f.src = 'render.html?' + new URLSearchParams({ w: 1200, h: 900, send: 1, out: 'renders/check', ...q });
+  await loaded;
+  out.push(await new Promise((res) => { const t = setInterval(() => { const d = f.contentWindow.__done; if (d) { clearInterval(t); res(d); } }, 300); }));
+  document.getElementById('log').textContent = out.join('\n');
+}
+if (!only || only === 'bd') for (const kind of backdrops)
+  await job({ scene: kind.startsWith('mountains') ? 'terrain' : 'backdrop', kind, shot: 'standing', spp: 48, mode: 'opaque', name: `bd_${kind}`, ...(kind === 'mountains' ? { ty: 270 } : {}) });
+if (!only || only === 'obj') for (const [object, set, shot, look, bd] of shots) {
+  const plate = `plate_${bd}_${shot}`;
+  await job({ scene: bd.startsWith('mountains') ? 'terrain' : 'backdrop', kind: bd, shot, spp: 32, mode: 'opaque', name: plate, out: 'renders/plates' });
+  await job({ scene: 'object', object, set, shot, look, spp: 96, mode: 'composite', plate, name: `chk_${object}_${set}_${shot}` });
+}
+window.__checks = out;
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Permutation Test</title>
+<style>
+  :root { --bg: #111; --fg: #ccc; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 12px/1.5 ui-monospace, Menlo, monospace; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<pre id="log">running…</pre>
+<script type="module">
+// Builds + renders one frame of each studio combination at thumbnail size. Every pair of the
+// main axes is covered in full (finish × object × angle, scene × object × angle, surface × scene
+// × object, backdrop × finish), plus cutouts and the extremes of the panel and Adjust controls.
+// Any throw, GL error or non-finite pixel is reported. Results land in window.__result.
+import * as THREE from 'three';
+import { style, OBJECTS, SHOTS, SCENES, SURFACES, BACKDROPS, objectScene, backdropScene, Accumulator } from './core.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+renderer.setSize(48, 36, false);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.debug.checkShaderErrors = true;
+const acc = new Accumulator(renderer, 48, 36);
+const looks = Object.keys(style.looks).filter((k) => !k.startsWith('_'));
+const objects = Object.keys(OBJECTS), shots = Object.keys(SHOTS), scenes = Object.keys(SCENES), surfs = Object.keys(SURFACES);
+const fails = [], glErrors = [];
+let n = 0;
+const origErr = console.error; console.error = (...a) => { glErrors.push(a.join(' ').slice(0, 200)); origErr(...a); };
+const img = await new Promise((r) => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; c.getContext('2d').fillRect(0, 0, 10, 10); const i = new Image(); i.onload = () => r(i); i.src = c.toDataURL(); });
+
+function dispose(s) { s.scene.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v && v.isTexture && !v.image?.src) v.dispose(); m.dispose(); } }); }
+async function check(label, build) {
+  n++;
+  const before = glErrors.length;
+  try {
+    const s = await build();
+    if (s.transparent) s.scene.background = null;
+    acc.reset(); acc.add(s);
+    const px = acc.read();
+    for (let i = 0; i < px.length; i += 37) if (!Number.isFinite(px[i])) throw new Error('non-finite pixel');
+    dispose(s);
+  } catch (e) { fails.push(`${label}: ${e.message}`); }
+  if (glErrors.length > before) fails.push(`${label}: GL ${glErrors[glErrors.length - 1]}`);
+  if (n % 20 === 0) { document.getElementById('log').textContent = `${n} checked, ${fails.length} failed`; await new Promise((r) => setTimeout(r, 0)); }
+}
+const a = 4 / 3;
+let i = 0;
+if (new URLSearchParams(location.search).get('only') === 'photo') { // every photo surface in every scene
+  for (const surface of surfs.filter((k) => k.startsWith('tex_'))) for (const scene of scenes)
+    await check(`photo ${surface}/${scene}`, () => objectScene(renderer, { object: objects[i++ % objects.length], shot: shots[i % shots.length], look: 'matte_black', scene, surface, aspect: a }));
+  window.__result = { checked: n, failed: fails.length, fails: fails.slice(0, 40) };
+  document.getElementById('log').textContent = `DONE ${n} checked, ${fails.length} failed\n` + fails.join('\n');
+  throw 'done';
+}
+for (const look of looks) for (const object of objects) for (const shot of shots)
+  await check(`finish ${look}/${object}/${shot}`, () => objectScene(renderer, { object, shot, look, scene: scenes[i++ % scenes.length], surface: 'plastic', aspect: a, image: i % 2 ? img : null }));
+for (const scene of scenes) for (const object of objects) for (const shot of shots)
+  await check(`scene ${scene}/${object}/${shot}`, () => objectScene(renderer, { object, shot, look: looks[i++ % looks.length], scene, surface: 'plastic', aspect: a }));
+for (const surface of surfs.filter((k) => !k.startsWith('tex_'))) for (const scene of scenes) for (const object of objects)
+  await check(`surface ${surface}/${scene}/${object}`, () => objectScene(renderer, { object, shot: 'hero_3q', look: 'matte_black', scene, surface, aspect: a }));
+for (const object of objects) for (const shot of shots)
+  await check(`cutout ${object}/${shot}`, () => objectScene(renderer, { object, shot, look: 'chrome', cutout: true, aspect: a }));
+for (const kind of Object.keys(BACKDROPS).filter((k) => k !== 'transparent')) for (const look of looks)
+  await check(`backdrop ${kind}/${look}`, () => backdropScene(renderer, { kind, look, ty: 130, aspect: a }));
+for (const panel of [{ width: 5, height: 5, radius: 20, depth: 0.2, fit: false }, { width: 200, height: 200, radius: 0, depth: 8, fit: false }, { width: 40, fit: true }])
+  for (const shot of shots) await check(`panel ${JSON.stringify(panel)}/${shot}`, () => objectScene(renderer, { object: 'panel', shot, look: 'aluminium', scene: 'sweep', surface: 'ribs', aspect: a, panel, image: img }));
+for (const tune of [{ hard: 0, fill: 0, turn: -70, height: 15, grain: 'coarse', size: 0.5, depth: 1.6, gloss: 0 }, { hard: 1, fill: 1, turn: 70, height: 85, grain: 'none', size: 20, depth: 0, gloss: 1 }])
+  for (const look of looks) await check(`tune/${look}`, () => objectScene(renderer, { object: 'pouch', shot: 'low_3q', look, scene: 'niche', surface: 'ripple', aspect: a, tune }));
+
+window.__result = { checked: n, failed: fails.length, fails: fails.slice(0, 40) };
+document.getElementById('log').textContent = `DONE ${n} checked, ${fails.length} failed\n` + fails.slice(0, 40).join('\n');
+</script>
+</body>
+</html>

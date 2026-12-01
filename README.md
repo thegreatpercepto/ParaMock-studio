@@ -61,6 +61,33 @@ column move together, each from where it was. Drag a slotted icon over another s
 hold it (they settle only when you let go), or drag it out of the pad to empty its slot. A colour in a slot moves along its hue. The
 pad button in the top bar shows or hides the panel, and the slots are remembered in this browser.
 
+<table>
+  <tr>
+    <td><img src="docs/screenshots/upad-1-drag-in.jpg" alt="The Angle icon being dragged from the Light panel into the first X slot of the empty universal pad"></td>
+    <td><img src="docs/screenshots/upad-4-moving.jpg" alt="The pad handle being dragged, with a trail of lit dots behind it and the render previewing"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Drag in:</b> drop a slider’s icon into an X or Y slot</sub></td>
+    <td align="center"><sub><b>Move:</b> one handle drives both axes while the render previews</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/upad-2-axes-a.jpg" alt="Handle top left: the facets catch a high light from one side"></td>
+    <td><img src="docs/screenshots/upad-3-axes-b.jpg" alt="Handle lower right: a low light from the other side, and the facets fall into shadow"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Change the axes:</b> handle top left</sub></td>
+    <td align="center"><sub><b>Same four slots</b>, handle lower right</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/upad-5-rearrange.jpg" alt="The icon from the X slot held over the Y slot, the two trading places"></td>
+    <td><img src="docs/screenshots/upad-6-docked.jpg" alt="The universal pad docked as a mini pad against the right-hand panel"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Rearrange:</b> hold one icon over another slot and they trade places</sub></td>
+    <td align="center"><sub><b>Dock:</b> against the right-hand panel it becomes a mini pad</sub></td>
+  </tr>
+</table>
+
 ### Looks
 
 <img src="docs/screenshots/ui-looks.jpg" alt="The Looks panel open beside the studio, with a grid of look thumbnails">

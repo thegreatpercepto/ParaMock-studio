@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Mockup Studio">
+<title>Mockup Studio · Device</title>
+<style>
+  /* the phone side of Connect device: one tap to start (iOS asks for motion access), then this phone steers the
+     virtual one in the studio. Served by the studio itself over HTTPS on the local network; nothing leaves it. */
+  :root { --bg: #0b0b0c; --fg: #f2f2f3; --fg2: #9a9ba0; --line: #26272a; --accent: #1f66d6; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  main { min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); gap: 16px; }
+  h1 { margin: 0; font-size: 17px; font-weight: 600; } .sub { color: var(--fg2); font-size: 13px; margin-top: 2px; }
+  .stage { display: grid; place-items: center; }
+  .dial { width: 168px; height: 168px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; position: relative; }
+  .dial i { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); left: 79px; top: 79px; transition: transform .06s linear; }
+  .dial b { font-weight: 500; font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+  button { font: inherit; border: 0; border-radius: 14px; height: 52px; padding: 0 18px; color: var(--fg); background: #1c1d20; }
+  button:active { opacity: .8; } button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #start { background: var(--accent); color: #fff; font-weight: 600; width: 100%; height: 60px; font-size: 17px; }
+  .row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; } #cap { background: var(--accent); color: #fff; font-weight: 600; }
+  [hidden] { display: none !important; }
+  .err { color: #ff8a80; font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Mockup Studio</h1><div class="sub" id="status">Tap Start, then allow motion access.</div></header>
+  <div class="stage"><div class="dial" aria-hidden="true"><i id="dot"></i><b id="deg">–</b></div></div>
+  <footer>
+    <button id="start" type="button">Start</button>
+    <div class="row" id="ctl" hidden><button id="zero" type="button">Recentre</button><button id="cap" type="button">Capture</button></div>
+    <p class="err" id="err" hidden></p>
+  </footer>
+</main>
+<script>
+const k = new URLSearchParams(location.search).get('k'), $ = (id) => document.getElementById(id);
+let o = null, ev = '', sent = '', busy = false, lock = null;
+const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : 'Phone';
+const say = (t) => { $('status').textContent = t; };
+const fail = (t) => { $('err').hidden = false; $('err').textContent = t; };
+async function send() { // ~30 a second, only when something changed; a tap (capture / recentre) always goes out
+  if (busy || !o) return;
+  const body = JSON.stringify({ a: o.a, b: o.b, g: o.g, s: 0, ev, name }); // s: 0 -- the screen's rotation is ignored (the page is held upright)
+  if (body === sent && !ev) return;
+  busy = true; const e0 = ev;
+  try { const r = await fetch('/m/o?k=' + encodeURIComponent(k), { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
+    if (r.ok) { sent = body; if (ev === e0) ev = ''; say('Connected · moving the studio’s iPhone'); } else if (r.status === 403) { say('This link has expired'); fail('Open Connect device in the studio again and scan the new code.'); clearInterval(timer); } }
+  catch { say('Studio not reachable — same Wi-Fi?'); }
+  busy = false;
+}
+let timer = 0;
+$('start').onclick = async () => {
+  $('err').hidden = true;
+  try { // iOS 13+: permission must be asked from this tap, on a top-level page
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const p = await DeviceOrientationEvent.requestPermission(); if (p !== 'granted') { fail('Motion access was declined. Tap Start again, or allow Motion & Orientation for this site in Settings › Safari.'); return; }
+    }
+  } catch (e) { fail('Motion access could not be requested: ' + e.message); return; }
+  addEventListener('deviceorientation', (e) => { if (e.alpha == null) return; const r = (v) => Math.round(v * 10) / 10; o = { a: r(e.alpha), b: r(e.beta), g: r(e.gamma) }; // 0.1 deg: sensor jitter below that is not sent
+    $('dot').style.transform = `translate(${Math.max(-70, Math.min(70, e.gamma))}px, ${Math.max(-70, Math.min(70, e.beta - 45))}px)`; $('deg').textContent = Math.round(e.beta) + '° · ' + Math.round(e.gamma) + '°'; });
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {} // keep the phone awake while it steers
+  $('start').hidden = true; $('ctl').hidden = false; say('Starting…');
+  timer = setInterval(send, 33);
+  setTimeout(() => { if (!o) fail('No motion data yet. Is this Safari on the phone itself (not a preview)?'); }, 2500);
+};
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === "visible" && $("start").hidden) { try { lock = await navigator.wakeLock?.request('screen'); } catch {} } });
+// rotation lock: Safari won't let a page lock the screen, so the page holds itself upright -- when the phone turns to
+// landscape, the whole page is turned back by the same angle (it stays as it was, like a locked screen)
+const hold = () => { const a = (screen.orientation?.angle ?? window.orientation ?? 0) % 360, m = document.querySelector('main'), land = Math.abs(a) === 90 || a === 270;
+  Object.assign(m.style, land ? { position: 'fixed', left: '50%', top: '50%', width: innerHeight + 'px', height: innerWidth + 'px', transform: `translate(-50%, -50%) rotate(${-a}deg)` } : { position: '', left: '', top: '', width: '', height: '', transform: '' }); };
+screen.orientation?.addEventListener?.('change', hold); addEventListener('orientationchange', hold); addEventListener('resize', hold); hold();
+$('zero').onclick = () => { ev = 'zero'; send(); };
+$('cap').onclick = () => { ev = 'capture'; send(); navigator.vibrate?.(20); };
+</script>
+</body>
+</html>
