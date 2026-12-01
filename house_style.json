@@ -114,7 +114,45 @@
       "grain": 0.2,
       "_note2": "the design keeps its hue and saturation exactly; only its brightness follows the light"
     },
-    "_tint_note": "split tone kept at ~1/3 strength (was pushing greys olive and shifting finish colours); applies to near-neutrals only"
+    "_tint_note": "split tone kept at ~1/3 strength (was pushing greys olive and shifting finish colours); applies to near-neutrals only",
+    "ir_zwb3": {
+      "scene": [
+        [
+          0.7242,
+          0.2095,
+          0.0663
+        ],
+        [
+          0.6041,
+          0.3,
+          0.0959
+        ],
+        [
+          0.542,
+          0.2728,
+          0.1851
+        ]
+      ],
+      "screen": [
+        [
+          0.0029,
+          0.0002,
+          0.0
+        ],
+        [
+          0.0003,
+          0.0171,
+          0.015
+        ],
+        [
+          0.0,
+          0.004,
+          0.0847
+        ]
+      ],
+      "light_through_filter": 0.7405,
+      "_about": "ZWB3 (Schott UG5-type, 1.5 mm) on a full-spectrum camera, 5500 K light; 3x3 on linear RGB, white-balanced on grey. Built by pipeline/zwb3.py from Schott's UG5 table."
+    }
   },
   "materials": {
     "_note": "MeshPhysicalMaterial parameters (three.js names). Colours are LINEAR. The light rig never changes per material; only these values do.",
