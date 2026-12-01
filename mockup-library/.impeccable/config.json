@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "studio/app.js"
+        ],
+        "createdAt": "2026-11-26T15:52:15.126Z",
+        "reason": "assistant: brushed-steel finish swatch depicts brushing; checkerboard = transparency convention for the None backdrop"
+      },
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "studio/app.js"
+        ],
+        "createdAt": "2026-11-26T15:53:06.800Z",
+        "reason": "assistant: no element has a gradient over a raster (computed-style check); detector joined two adjacent tile styles"
+      }
+    ]
+  }
+}

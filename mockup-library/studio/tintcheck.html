@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Tint check</title>
+<body style="background:#111;color:#ccc;font:12px monospace"><pre id="log">…</pre><iframe id="f" style="width:320px;height:240px;border:0"></iframe>
+<script type="module">
+// Soft cloth (or any surface) under several set/background colours -> renders/check/tint_<hex>.png
+const P = new URLSearchParams(location.search), f = document.getElementById('f'), out = [];
+for (const hex of (P.get('hex') || 'e8c23a,2e6fd6,c0392b,3aa06b').split(',')) {
+  const loaded = new Promise((r) => (f.onload = r));
+  f.src = 'render.html?' + new URLSearchParams({ scene: 'object', object: 'phone', shot: P.get('shot') || 'hero_3q', set: P.get('set') || 'studio', surface: P.get('surface') || 'cloth',
+    look: 'matte_black', bg: hex, st: hex, w: 900, h: 675, spp: 64, send: 1, out: 'renders/check', name: `tint_${hex}` });
+  await loaded;
+  out.push(await new Promise((res) => { const t = setInterval(() => { const d = f.contentWindow.__done; if (d) { clearInterval(t); res(d); } }, 300); }));
+  document.getElementById('log').textContent = out.join('\n');
+}
+window.__done = out;
+</script>

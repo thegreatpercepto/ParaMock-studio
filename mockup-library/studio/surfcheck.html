@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Surface check</title>
+<body style="background:#111;color:#ccc;font:12px monospace"><pre id="log">…</pre><iframe id="f" style="width:320px;height:240px;border:0"></iframe>
+<script type="module">
+// a list of surfaces on one scene -> renders/check/surf_<id>.png  (&ids=tex_...,tex_...  &set=  &shot=  &look=)
+const P = new URLSearchParams(location.search), f = document.getElementById('f'), out = [];
+for (const surface of P.get('ids').split(',')) {
+  const loaded = new Promise((r) => (f.onload = r));
+  f.src = 'render.html?' + new URLSearchParams({ scene: 'object', object: P.get('object') || 'phone', shot: P.get('shot') || 'hero_3q', set: P.get('set') || 'plinth', surface,
+    look: P.get('look') || 'matte_black', w: 720, h: 540, spp: 64, send: 1, out: 'renders/check', name: `surf_${surface.slice(4, 30)}` });
+  await loaded;
+  out.push(await new Promise((res) => { const t = setInterval(() => { const d = f.contentWindow.__done; if (d) { clearInterval(t); res(d); } }, 300); }));
+  document.getElementById('log').textContent = out.join('\n');
+}
+window.__done = out;
+</script>

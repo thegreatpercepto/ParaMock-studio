@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Finish check</title>
+<body style="background:#111;color:#ccc;font:12px monospace"><pre id="log">…</pre><iframe id="f" style="width:320px;height:240px;border:0"></iframe>
+<script type="module">
+// every finish on one item and scene -> renders/check/fin_<look>.png (for side-by-side tuning against the swatches)
+const P = new URLSearchParams(location.search), f = document.getElementById('f'), out = [];
+const style = await (await fetch('../house_style.json')).json();
+const looks = (P.get('looks') || Object.keys(style.looks._labels).join(',')).split(',');
+for (const look of looks) {
+  const loaded = new Promise((r) => (f.onload = r));
+  f.src = 'render.html?' + new URLSearchParams({ scene: 'object', object: P.get('object') || 'phone', shot: P.get('shot') || 'hero_3q', set: P.get('set') || 'studio', look,
+    w: 480, h: 360, spp: 48, send: 1, out: 'renders/check', name: `fin_${look}` });
+  await loaded;
+  out.push(await new Promise((res) => { const t = setInterval(() => { const d = f.contentWindow.__done; if (d) { clearInterval(t); res(d); } }, 300); }));
+  document.getElementById('log').textContent = out.join('\n');
+}
+window.__done = out;
+</script>
