@@ -250,7 +250,7 @@ class H(SimpleHTTPRequestHandler):
         rgba = np.flipud(raw[: w * h * 4].reshape(h, w, 4)).astype(np.float32)
         art = np.flipud(raw[w * h * 4:w * h * 5].reshape(h, w)).astype(np.float32) if q.get("mask") == "1" else None  # artwork mask after the RGBA
         path = develop(q["name"], rgba, q.get("mode", "opaque"), q.get("plate"), q.get("out", "renders"),
-                       grain=float(q.get("grain", 1.0)), grain_size=float(q["gsize"]) if "gsize" in q else None, grain_rough=float(q.get("grough", 0)), saturation=float(q["sat"]) if "sat" in q else None, art_mask=art, art_peak=float(q.get("peak", 1)), diffusion=float(q.get("diff", 0)),
+                       grain=float(q.get("grain", 1.0)), grain_size=float(q["gsize"]) if "gsize" in q else None, grain_rough=float(q.get("grough", 0)), saturation=float(q["sat"]) if "sat" in q else None, art_mask=art, art_peak=float(q.get("peak", 1)), diffusion=float(q.get("diff", 0)), ir=float(q.get("ir", 0)),
                        dist=float(q.get("dist", 0)), ca=float(q.get("ca", 0)), vig=float(q.get("vig", 0)), ov=float(q.get("ov", 1)), keep=[float(x) for x in q["keep"].split(",")] if "keep" in q else None)
         msg = json.dumps({"ok": True, "path": os.path.relpath(path, ROOT), "where": "renders/studio"}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json")

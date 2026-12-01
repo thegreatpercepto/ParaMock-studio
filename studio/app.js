@@ -118,7 +118,7 @@ state.views = []; state.viewId = null; // saved camera views (dock), and which o
 state.sceneSize = 100; // Scene size, percent: the set's scale around the object (the object never changes size)
 const BASE_STATE = JSON.parse(JSON.stringify(state));
 let gyroPose = null; // the live pose while a phone is connected and moving (never written to state until Capture)
-const LENS0 = { grainK: 1, gsize: GRAIN_S0, grough: 0, vig: 0, ca: 0, dist: 0, keep: false }; // Camera defaults: house grain (size and roughness at the house look) // pristine defaults (the default Looks build on it)
+const LENS0 = { grainK: 1, gsize: GRAIN_S0, grough: 0, vig: 0, ca: 0, dist: 0, keep: false, pol: 0, ir: 0 }; // Camera defaults: house grain (size and roughness at the house look) // pristine defaults (the default Looks build on it)
 
 // ---------- save state: autosaved every 2 s (and on leave / error / GPU loss), Save button, restored on load ----------
 // The artwork file lives in IndexedDB (too big for localStorage). A boot counter skips the restore after two starts
@@ -181,10 +181,17 @@ let PW, PH, objAcc, bgAcc, maskAcc, objS = null, bgS = null, gainDone = false;
 const ovs = () => (state.lens?.dist > 0 ? 1 + state.lens.dist * (1 + 0.006 * (state.lens.ca || 0)) + 0.01 : 1); // barrel reaches out to (1 + k) of the frame: render exactly that far; pincushion samples inward
 const display = new THREE.ShaderMaterial({
   uniforms: { obj: { value: null }, bg: { value: null }, mask: { value: null }, nObj: { value: 1 }, nBg: { value: 1 }, nMask: { value: 1 }, gain: { value: 1 }, mode: { value: 0 }, sat: { value: style.grade.saturation }, seed: { value: 0 },
-    grainK: { value: 1 }, gsize: { value: GRAIN_S0 }, grough: { value: 0 }, grainTex: { value: grainTexture() }, hist: { value: null }, gw: { value: 0 }, ov: { value: 1 }, keep: { value: 0 }, kbox: { value: new THREE.Vector4() }, dist: { value: 0 }, ca: { value: 0 }, vig: { value: 0 }, asp: { value: 4 / 3 } },
+    grainK: { value: 1 }, gsize: { value: GRAIN_S0 }, grough: { value: 0 }, grainTex: { value: grainTexture() }, hist: { value: null }, gw: { value: 0 }, ov: { value: 1 }, keep: { value: 0 }, kbox: { value: new THREE.Vector4() }, dist: { value: 0 }, ca: { value: 0 }, vig: { value: 0 }, ir: { value: 0 }, irS: { value: new THREE.Matrix3().set(...(style.grade.ir_zwb3?.scene || [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).flat()) }, irE: { value: new THREE.Matrix3().set(...(style.grade.ir_zwb3?.screen || [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).flat()) }, asp: { value: 4 / 3 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `${GRADE_GLSL}
     uniform sampler2D obj, bg, mask, hist; uniform float gw; uniform vec4 kbox; uniform float keep, nObj, nBg, nMask, gain, sat, seed, dist, ca, vig, asp, ov; uniform int mode; varying vec2 vUv;
+    // infrared filter (Camera): a ZWB3 (Schott UG5-type) filter on a full-spectrum camera. Built from the spectra
+    // (pipeline/zwb3.py: 5500 K light x reflectance rebuilt from RGB and extended into UV / IR x the UG5 transmission x
+    // a bare-silicon Bayer sensor), white-balanced on grey; irS for reflected light, irE for the screen's own light
+    // (it has no infrared, so through this filter it goes dark). Same maths as develop.js / grade.py
+    uniform mat3 irS, irE;
+    vec3 irMix(vec3 c, float k, mat3 M) { return k <= 0. ? c : mix(c, max(M * c, 0.), k); }
+    uniform float ir;
     // lens (same maths as pipeline/develop.py lens()): radial distortion, lateral CA per channel, vignette
     const float KEEP_FALL = 0.4; // ease-in distance, in frame heights (wide enough that the warp never folds)
     float R2, DK = 1.; vec2 lensUV(float s) { vec2 d = (vUv - .5) * vec2(asp, 1.); R2 = dot(d, d) / (.25 * (asp * asp + 1.));
@@ -211,12 +218,12 @@ const display = new THREE.ShaderMaterial({
       if (mode == 1) { // no backdrop: grade the cutout, show it over a checkerboard
         vec2 c = floor(gl_FragCoord.xy / 16.); float ck = mod(c.x + c.y, 2.) < 1. ? 0.20 : 0.26;
         vec3 u = o.a > 1e-4 ? o.rgb / o.a : vec3(0.);
-        vec3 g = mix(houseGrade(u, gq, sat, seed), artGrade(u, gq, gain, seed), m);
+        vec3 g = mix(houseGrade(irMix(u, ir, irS), gq, sat, seed), artGrade(irMix(u, ir, irE), gq, gain, seed), m);
         return vec4(mix(vec3(ck), g, clamp(o.a, 0., 1.)), 1.);
       } else {
         vec3 b = lensTex(bg).rgb / max(nBg, 1.) * vg;
         vec3 c = o.rgb + b * (1. - clamp(o.a, 0., 1.));
-        return vec4(mix(houseGrade(c, gq, sat, seed), artGrade(c, gq, gain, seed), m), 1.);
+        return vec4(mix(houseGrade(irMix(c, ir, irS), gq, sat, seed), artGrade(irMix(c, ir, irE), gq, gain, seed), m), 1.);
       }
     }`,
   depthTest: false, depthWrite: false,
@@ -550,8 +557,20 @@ function disposeScene(s) {
 
 const noBackdrop = () => state.backdrop === 'transparent';
 const plateOn = () => !noBackdrop() && backdropShows(state.scene, state.shot, state.backdrop); // top view + walled scenes: the set fills the frame
-const buildObj = (w, h, detail = 'preview') => objectScene(renderer, { detail, surf: state.surf, focal: +state.focal || 50, object: state.object, shot: state.shot, look: eff(), scene: state.scene, surface: state.surface, cutout: noBackdrop(), image: state.image, aspect: w / h, tune: state.tune, panel: state.panel, paper: state.paper, debris: state.debris, texSize: state.texSize, view: state.view, pose: gyroPose || state.pose, sceneScale: (state.sceneSize || 100) / 100, focusAt: state.focus, aperture: state.aperture, glass: state.glass, backdrop: noBackdrop() ? null : state.backdrop, spot: state.spot, overscan: ovs(), bgTint: state.bgTint, setTint: state.setTint });
-const buildBg = (w, h) => (!plateOn() ? null : backdropScene(renderer, { kind: state.backdrop, ty: SHOTS[state.shot].plateTy, aspect: w / h, look: eff(), tune: state.tune, surf: state.surf, tint: state.bgTint, spot: state.spot, overscan: ovs() }));
+// polarizer (Camera): a circular polarizing filter. It removes the glare a NON-metal reflects -- the shine on glass,
+// lacquer, plastic, paint, gloss paper, a wet or coated surface -- so colours underneath read deeper and the phone's
+// cover glass stops mirroring the room; metal reflections are not polarized and stay as they are, and nothing that
+// emits light (the design on the screen) changes. Done on the materials (their specular and clear-coat layers), so the
+// preview and the export agree. At full strength ~3% of the glare is left, the best a good filter does at its best angle.
+const polBase = new WeakMap();
+function polarize(s) { if (!s?.scene) return s; const f = 1 - 0.97 * (+state.lens?.pol || 0), seen = new Set(); // full strength: ~3% of the glare left
+  s.scene.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) { if (!mt || seen.has(mt) || !('metalness' in mt) || mt.userData?.art) continue; seen.add(mt);
+    let b = polBase.get(mt); if (!b) { b = { si: mt.specularIntensity, cc: mt.clearcoat, sh: mt.sheen }; polBase.set(mt, b); }
+    const k = mt.metalness >= 0.5 ? 1 : f; // metals keep their reflections
+    if (b.si !== undefined) mt.specularIntensity = b.si * k; if (b.cc) mt.clearcoat = b.cc * k; if (b.sh) mt.sheen = b.sh * k; } });
+  return s; }
+const buildObj = (w, h, detail = 'preview') => polarize(objectScene(renderer, { detail, surf: state.surf, focal: +state.focal || 50, object: state.object, shot: state.shot, look: eff(), scene: state.scene, surface: state.surface, cutout: noBackdrop(), image: state.image, aspect: w / h, tune: state.tune, panel: state.panel, paper: state.paper, debris: state.debris, texSize: state.texSize, view: state.view, pose: gyroPose || state.pose, sceneScale: (state.sceneSize || 100) / 100, focusAt: state.focus, aperture: state.aperture, glass: state.glass, backdrop: noBackdrop() ? null : state.backdrop, spot: state.spot, overscan: ovs(), bgTint: state.bgTint, setTint: state.setTint }));
+const buildBg = (w, h) => (!plateOn() ? null : backdropScene(renderer, { kind: state.backdrop, ty: SHOTS[state.shot].plateTy, aspect: w / h, look: eff(), tune: state.tune, surf: state.surf, tint: state.bgTint, spot: state.spot, overscan: ovs() }).then(polarize));
 
 // Glass refracts what is behind it, so for glass items the backdrop plate is accumulated FIRST and
 // set as the scene background: the transmission pass then sees the real backdrop, not empty alpha.
@@ -817,7 +836,7 @@ if (!OBJECT_GROUPS.main.includes(state.object)) railOpen(true); // a restored be
 for (const b of document.querySelectorAll('.objgroup .tool')) if (OBJECTS[b.dataset.key] && !ACTIVE_OBJECTS.has(b.dataset.key)) { b.classList.add('locked'); b.disabled = true; b.dataset.tip = b.dataset.tip + ' — coming later'; }
 group('shots', Object.fromEntries(Object.entries(SHOTS).map(([k, v]) => [k, v.label])), 'shot', asTool, () => { state.view = camHome(); syncCam(); rebuild({ obj: true, bg: true }); }); // each angle preset starts untouched
 // the finish defines everything; your adjustments are OFFSETS from it and carry over when you switch finish
-const ADJ = { turn: [-70, 70], height: [15, 85], hard: [0, 1], fill: [0, 1] };
+const ADJ = { turn: [-180, 180], height: [5, 88], hard: [0, 1], fill: [0, 1] };
 let prevLook = eff();
 function retune(k) { // carry your adjustments (offsets) from the previous effective look to the new one
   const was = finishDefaults(prevLook), now = finishDefaults(k), t = { ...now };
@@ -930,12 +949,20 @@ group('fmt', FORMATS, 'fmt', asChip, () => { // the frame slides first (CSS, mai
   fitFrame(); sizeLabels(); clearTimeout(fmtQ);
   fmtQ = setTimeout(() => { sizeAll(); rebuild({ obj: true, bg: true }); }, 400);
 });
-// texture size: a 3-step slider between a fine grid (small tiles) and one large tile; the step name lives in the tooltip
+// texture size: three steps, a fine grid (small tiles), medium, one large tile. Three buttons like Detail's grain styles;
+// they drive the (hidden) range the looks and resets still read and write
 const TEX_STEPS = ['small', 'medium', 'big'], TEX_NAMES = { small: 'Small', medium: 'Medium', big: 'Big' };
+const TEX_ICON = { small: '<rect x="5" y="5" width="3.5" height="3.5" rx=".6"/><rect x="10.25" y="5" width="3.5" height="3.5" rx=".6"/><rect x="15.5" y="5" width="3.5" height="3.5" rx=".6"/><rect x="5" y="10.25" width="3.5" height="3.5" rx=".6"/><rect x="10.25" y="10.25" width="3.5" height="3.5" rx=".6"/><rect x="15.5" y="10.25" width="3.5" height="3.5" rx=".6"/><rect x="5" y="15.5" width="3.5" height="3.5" rx=".6"/><rect x="10.25" y="15.5" width="3.5" height="3.5" rx=".6"/><rect x="15.5" y="15.5" width="3.5" height="3.5" rx=".6"/>',
+  medium: '<rect x="5" y="5" width="6" height="6" rx="1"/><rect x="13" y="5" width="6" height="6" rx="1"/><rect x="5" y="13" width="6" height="6" rx="1"/><rect x="13" y="13" width="6" height="6" rx="1"/>', big: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>' };
+function syncTexSize() { const el = $('texSize'), k = TEX_STEPS[+el.value] || state.texSize; el.setAttribute('aria-valuetext', TEX_NAMES[k]);
+  for (const b of $('texSizeWrap').children) b.setAttribute('aria-pressed', String(b.dataset.k === k)); }
 { const el = $('texSize'), wrap = $('texSizeWrap');
-  const sync = () => { const k = TEX_STEPS[+el.value]; wrap.dataset.tip = 'Texture size'; el.setAttribute('aria-valuetext', TEX_NAMES[k]); };
-  el.value = TEX_STEPS.indexOf(state.texSize); sync();
-  el.oninput = () => { state.texSize = TEX_STEPS[+el.value]; sync(); if ($('tip').classList.contains('on')) showTip(wrap); };
+  for (const k of TEX_STEPS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip ic'; b.dataset.k = k; b.dataset.tip = 'Texture size: ' + TEX_NAMES[k]; b.setAttribute('aria-label', 'Texture size: ' + TEX_NAMES[k]);
+    b.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${TEX_ICON[k]}</svg>`;
+    b.onclick = () => { if (state.texSize === k) return; el.value = TEX_STEPS.indexOf(k); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    wrap.appendChild(b); }
+  el.value = TEX_STEPS.indexOf(state.texSize); syncTexSize();
+  el.oninput = () => { state.texSize = TEX_STEPS[+el.value]; syncTexSize(); };
   el.onchange = () => rebuild({ obj: true }); }
 group('quality', { s: 'S', m: 'M', l: 'L' }, 'quality', asChip, () => {});
 function sizeLabels() { requestAnimationFrame(drawMarks); // ruler numbers follow the export size // each size shows the pixels it will export in the current format
@@ -953,7 +980,7 @@ $('tintReset').innerHTML = svgOf('reset');
 $('tintReset').onclick = () => { for (const k of ['bgTint', 'setTint']) state[k] = '#ffffff'; syncColor(); rebuild({ obj: true, bg: true }); };
 
 // ---------- Adjust drawer: fine control over the finish's light + plastic texture ----------
-const SLIDERS = { hard: [0, 1, 0.01], fill: [0, 1, 0.01], turn: [-70, 70, 1], height: [15, 85, 1] };
+const SLIDERS = { hard: [0, 1, 0.01], fill: [0, 1, 0.01], turn: [-180, 180, 1], height: [5, 88, 1] }; // all the way round the subject; from grazing to overhead
 for (const [k, [min, max, step]] of Object.entries(SLIDERS)) {
   const el = $('t-' + k); Object.assign(el, { min, max, step });
   el.oninput = () => { state.tune[k] = +el.value; };
@@ -1000,6 +1027,11 @@ for (const [k, [min, max, step]] of Object.entries(LENS)) {
   el.oninput = () => { state.lens[k] = +el.value; display.uniforms[k].value = +el.value; if (k === 'dist') syncKeep(); }; // a display-only change: no re-render
   if (k === 'dist') el.onchange = () => { const v = ovs(); if (v !== display.uniforms.ov.value) { display.uniforms.ov.value = v; rebuild({ obj: true, bg: true }); } }; // overscan follows the distortion
 }
+{ const el = $('l-ir'); el.value = state.lens.ir || 0; display.uniforms.ir.value = state.lens.ir || 0; // infrared: a display-side mix, instant (no re-render)
+  el.oninput = () => { state.lens.ir = +el.value; display.uniforms.ir.value = +el.value; }; }
+{ const el = $('l-pol'); el.value = state.lens.pol || 0; // polarizer: live on the preview while held, exact on release
+  el.oninput = () => { if (+el.value === (state.lens.pol || 0)) return; state.lens.pol = +el.value; polarize(objS); polarize(bgS); liveDrag(); };
+  el.onchange = () => liveRelease(); }
 { const el = $('spotSize'); Object.assign(el, { min: 0.4, max: 2.5, step: 0.05, value: state.spot });
   el.oninput = () => { state.spot = +el.value; }; el.onchange = () => rebuild({ obj: true, bg: true }); }
 { const el = $('sceneSize'); el.value = state.sceneSize; el.oninput = () => { state.sceneSize = +el.value; }; el.onchange = () => rebuild({ obj: true, bg: true }); }
@@ -1416,7 +1448,7 @@ $('export').onclick = async () => {
     const name = `${state.object}_${state.shot}_${eff()}_${noBackdrop() ? 'cutout' : `${state.scene}_${state.surface}_${state.backdrop}`}_${stamp}`;
     if (WEB) { // no Python on the web: the same grade, ported (develop.js), in a worker; the PNG downloads straight away
       const px = await developWeb(obj, mask1, w, h, { mode, peak: artPeak(state.image), diff: state.fx?.diff || 0, grain: +state.lens.grainK, gsize: state.lens.gsize ?? GRAIN_S0, grough: state.lens.grough ?? 0,
-        dist: +state.lens.dist || 0, ca: +state.lens.ca || 0, vig: +state.lens.vig || 0, ov: ovs(), keep: zone || null });
+        dist: +state.lens.dist || 0, ca: +state.lens.ca || 0, vig: +state.lens.vig || 0, ir: +state.lens.ir || 0, ov: ovs(), keep: zone || null });
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
       const blob = await new Promise((res) => cv.toBlob(res, 'image/png')), url = URL.createObjectURL(blob);
       Object.assign(document.createElement('a'), { href: url, download: name + '.png' }).click();
@@ -1425,7 +1457,7 @@ $('export').onclick = async () => {
     }
     const body = new Float32Array(w * h * 5); body.set(obj); // RGBA, then the artwork mask (grade.py applies grade.art there)
     body.set(mask1, w * h * 4); mask1 = null;
-    const q = new URLSearchParams({ name, w, h, mode, out: 'renders/studio', peak: artPeak(state.image).toFixed(5), diff: (state.fx?.diff || 0).toFixed(3), mask: 1, grain: state.lens.grainK, gsize: state.lens.gsize ?? GRAIN_S0, grough: state.lens.grough ?? 0, dist: state.lens.dist, ca: state.lens.ca, vig: state.lens.vig, ov: ovs(), ...(zone ? { keep: zone.map((v) => v.toFixed(4)).join(',') } : {}) });
+    const q = new URLSearchParams({ name, w, h, mode, out: 'renders/studio', peak: artPeak(state.image).toFixed(5), diff: (state.fx?.diff || 0).toFixed(3), ir: (+state.lens.ir || 0).toFixed(3), mask: 1, grain: state.lens.grainK, gsize: state.lens.gsize ?? GRAIN_S0, grough: state.lens.grough ?? 0, dist: state.lens.dist, ca: state.lens.ca, vig: state.lens.vig, ov: ovs(), ...(zone ? { keep: zone.map((v) => v.toFixed(4)).join(',') } : {}) });
     const r = await (await fetch('/develop?' + q, { method: 'POST', body: body.buffer })).json();
     const blob = await (await fetch('/' + r.path)).blob();
     const url = URL.createObjectURL(blob);
@@ -1547,9 +1579,9 @@ function applyState(s) {
   for (const id of ['look', 'scene', 'backdrop', 'fmt', 'quality', 'glass', 'lensMm']) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.key === String(state[id === 'lensMm' ? 'focal' : id])));
   syncRail(); surfCat = catOf(state.surface); buildSurfaces(); syncWear();
   for (const b of $('wear').children) b.setAttribute('aria-pressed', String(!!state.debris[b.dataset.k])); $('w-amount').value = state.debris.amount;
-  for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; }
+  for (const k of Object.keys(LENS)) { $('l-' + k).value = state.lens[k]; display.uniforms[k].value = state.lens[k]; } $('l-pol').value = state.lens.pol || 0; paintRange($('l-pol')); $('l-ir').value = state.lens.ir || 0; display.uniforms.ir.value = state.lens.ir || 0; paintRange($('l-ir'));
   $('l-keep').checked = !!state.lens.keep; syncKeep(); display.uniforms.ov.value = ovs();
-  apEl.value = state.aperture; $('spotSize').value = state.spot; $('sceneSize').value = state.sceneSize ?? 100; paintRange($('sceneSize')); $('texSize').value = TEX_STEPS.indexOf(state.texSize);
+  apEl.value = state.aperture; $('spotSize').value = state.spot; $('sceneSize').value = state.sceneSize ?? 100; paintRange($('sceneSize')); $('texSize').value = TEX_STEPS.indexOf(state.texSize); syncTexSize();
   syncColor();
   state.fx = { ...FX_DEFAULT, ...(state.fx || {}) }; syncFx();
   prevLook = eff(); syncPanel(); syncAdjust(); syncMode(); sizeLabels(); readout(); syncCam();
@@ -1931,4 +1963,372 @@ for (const [sel, t] of [['#lightPad', 'Angle / Height'], ['#bokehPad', 'Size / I
   $('devCap').onclick = capture; $('devZero').onclick = recentre; $('devClear').onclick = clearRot; $('devStop').onclick = stop;
   $('devUrl').onfocus = (e) => e.target.select();
   addEventListener('beforeunload', () => { if (dev.es) navigator.sendBeacon?.('/device/stop'); });
+}
+
+// ---------- Universal pad: a docked panel beside the right-hand one, one big XY pad and two axis slots. Pick up any
+// slider's icon in the right-hand panel and drop it on a slot: the pad's left-right (slot 1) or up-down (slot 2) then
+// drives that value. Dragging an icon out of a slot empties it. The pad reads the value back every frame, so the panel
+// and the pad always agree, whichever one moved it.
+{
+  const panel = $('upanel'), UP = $('uPad'), slots = [...panel.querySelectorAll('.uslot')], AX = ['Left – right', 'Up – down'];
+  const STEP = 15, span = () => STEP * Math.floor((UP.clientWidth - 13) / STEP); // the panel pads' matrix: dots 15 px apart, as many as fit
+  // the matrix lights up where the ball passes. The resting dots are the panel pads' svg; each lit dot is a small round
+  // element over its dot, flashed with a Web Animation of OPACITY and SCALE only. Those run on the compositor, so the
+  // fade carries on, smooth, while the page is busy with the exact render after you let go -- the pad stays the thing
+  // that moves, which is the point. (No per-frame drawing after release at all.)
+  const M = { n: 0, w: 0, run: 0, bx: null, by: null, L: null };
+  const ACC = [61, 139, 255]; // the matrix blue; the light itself is a light neon turquoise (css .ulit .lt)
+  // a little light just in front of the moving handle, in its direction of travel: the dots it is about to cross
+  const ahead = (x0, y0, bx, by, mx, my) => { const m = Math.hypot(mx, my); if (m < 0.5) return 0; const ax = bx + mx / m * 16, ay = by + my / m * 16, d = Math.hypot(x0 - ax, y0 - ay); return d < 24 ? 0.5 * (1 - d / 24) ** 1.5 : 0; };
+  const streak = (d) => Math.max(0, 1 - d / 48) ** 1.6; // narrow: the dots on the path shine, a cell out they are nearly dark
+  // the exact render takes the page's whole attention for a moment. A fade only runs on its own (on the compositor)
+  // once the page has drawn a frame with it, so on release the render waits just that long -- until every lit dot's
+  // fade has started -- and then the fade plays on, live and smooth, WHILE the render is busy.
+  const LIT = { until: 0 }, afterLight = (fn) => { let t = 0; const go = () => { t = setTimeout(fn, 0); }; const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(go); }); let r2 = 0;
+    return { cancel: () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); clearTimeout(t); } }; };
+  function lights(host, pts) { // pts: [[x, y], ...] dot centres in the pad (css px)
+    host.querySelector(':scope > .ulit')?.remove(); const box = document.createElement('div'); box.className = 'ulit'; box.setAttribute('aria-hidden', 'true');
+    const els = pts.map(([x, y]) => { const d = document.createElement('b'); d.style.left = x - 2.5 + 'px'; d.style.top = y - 2.5 + 'px'; d.innerHTML = '<span class="lb"></span><span class="lt"></span>'; box.appendChild(d); return d; }); // each lit dot: a turquoise and a blue layer
+    host.appendChild(box); const g0 = new Float32Array(pts.length), t0 = new Float64Array(pts.length);
+    return { hit(k, g, o = {}) { // light dot k to g (0..1), unless it is already brighter; it then dims and shrinks back on its own. o: { delay, dur } (ms)
+      const now = performance.now() + (o.delay || 0), dur = o.dur || (g > 0.6 ? 1600 : 1870), cur = g0[k] * Math.max(0, 1 - (now - t0[k]) / dur); if (g < 0.06 || g <= cur + 0.04) return;
+      g0[k] = g; t0[k] = now; LIT.until = Math.max(LIT.until, now + dur); const e = g * g * (3 - 2 * g), s = (1 + 4 * e) / 5; // 5 px at the brightest, back to the 1 px dot
+      const d = els[k], B = d.firstChild, T = d.lastChild; for (const x of [d, T, B]) x.getAnimations().forEach((y) => y.cancel()); // (the turquoise sits on top of the blue)
+      // opacity and scale only (the compositor plays them, render or not), no echoes: the dot jumps to its size and
+      // a saturated neon turquoise; the COLOUR leaves first (by ~40%), handing over to the matrix blue, and the SIZE
+      // lingers longest, shrinking back to the 1 px dot as the blue goes out
+      const tm = { duration: dur, delay: o.delay || 0 };
+      d.animate([{ transform: `scale(${s})`, easing: 'cubic-bezier(.5, 0, .5, 1)' }, { transform: 'scale(0.2)' }], tm);
+      T.animate([{ opacity: e, easing: 'cubic-bezier(.3, .6, .4, 1)' }, { offset: 0.4, opacity: 0 }, { opacity: 0 }], tm);
+      B.animate([{ opacity: e }, { offset: 0.7, opacity: e * 0.8 }, { opacity: 0 }], { ...tm, easing: 'cubic-bezier(.4, 0, .6, 1)' }); },
+      wave() { // a small, soft wave of light up the matrix, row by row from the bottom: something just clicked into place
+        // it starts turquoise and bright at the bottom and fades out as it rises; its pace eases in and out, slowing as it nears the top
+        const n = Math.round(Math.sqrt(els.length)), T = 620, io = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = n - 1 - j, f = r / Math.max(1, n - 1); this.hit(j * n + i, 0.08 + 0.62 * (1 - f) ** 1.3, { delay: Math.round(T * io(f)), dur: Math.round(820 - 300 * f) }); } } }; // biggest and most turquoise at the bottom (a little short of the trail's peak), smaller and fainter row by row as it rises
+  }
+  function grid() {
+    const w = UP.clientWidth, dpr = devicePixelRatio || 1; if (!w) return;
+    if (w !== M.w) { M.w = w; M.n = Math.floor((w - 13) / STEP) + 1; const pts = []; for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) pts.push([PAD.lo + i * STEP, PAD.lo + j * STEP]); M.L = lights(UP, pts); }
+    if (UP.dataset.grid !== w + 'x' + dpr) { UP.dataset.grid = w + 'x' + dpr; const c = []; // the resting matrix: the SAME svg the panel's pads use (r 0.5 dots on half-pixel centres), so the two render alike
+      for (let j = 0; j < M.n; j++) for (let i = 0; i < M.n; i++) c.push(`<circle cx="${PAD.lo + i * STEP}" cy="${PAD.lo + j * STEP}" r="0.5"/>`);
+      UP.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}' viewBox='0 0 ${w} ${w}' fill='${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()}'>${c.join('')}</svg>`)}")`; }
+  }
+  function dotsTick() { // while the ball moves: light the dots along the path it took this frame (a fast ball still lights every dot it crossed)
+    const { n } = M; if (!n || !ball.on) { M.bx = M.by = null; return (M.run = 0); }
+    const sp = span(), bx = PAD.lo + ball.x[0] * sp, by = PAD.lo + (1 - ball.x[1]) * sp, px = M.bx ?? bx, py = M.by ?? by, sx = bx - px, sy = by - py, sl = sx * sx + sy * sy; M.bx = bx; M.by = by;
+    if (sl > 0.25) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = PAD.lo + i * STEP, y0 = PAD.lo + j * STEP;
+      const u = Math.max(0, Math.min(1, ((x0 - px) * sx + (y0 - py) * sy) / sl)), d = Math.hypot(x0 - (px + u * sx), y0 - (py + u * sy)); if (d < 48) M.L.hit(j * n + i, streak(d)); const l = ahead(x0, y0, bx, by, sx, sy); if (l) M.L.hit(j * n + i, l); }
+    M.run = requestAnimationFrame(dotsTick);
+  }
+  const dotsGo = () => { if (!M.run && !matchMedia('(prefers-reduced-motion: reduce)').matches) M.run = requestAnimationFrame(dotsTick); };
+  const fire = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true }));
+  const tipOf = (el) => (el?.closest('[data-tip]')?.dataset.tip || '').replace(/:.*$/, '');
+  const LIGHT_U = { turn: '°', height: '°', hard: '%', fill: '%' };
+  // one channel per control: a value 0..1, how to set it while dragging, how to commit it on release, and its readout
+  function chan(id) {
+    const [kind, k] = id.split(':');
+    if (kind === 'r') { const r = $(k); if (!r || r.hidden) return null; const src = r.closest('.sl'); // a hidden range (texture size: three buttons) is not a slider
+      // pose and aperture commit through the live pipeline (their 'change' is a liveRelease); the rest rebuild on 'change'
+      const live = k.startsWith('pose-') || k === 't-aperture';
+      return { id, src, label: tipOf(r) || r.getAttribute('aria-label'), icon: () => src.querySelector('svg')?.outerHTML || '',
+        get: () => (r.value - r.min) / (r.max - r.min || 1),
+        set: (f) => { const v = +r.min + f * (r.max - r.min); if (Math.abs(v - r.value) < 1e-9) return; r.value = v; fire(r, 'input'); },
+        commit: () => live ? 'live' : (fire(r, 'change'), ''),
+        text: () => { const o = outOf(r); return o ? (o.tagName === 'INPUT' ? o.value : o.textContent) : ''; } }; }
+    if (kind === 'light') { const r = rng(k), inp = document.querySelector(`[data-in="${k}"]`); if (!r || !inp) return null; const flip = k === 'hard';
+      return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
+        get: () => flip ? 1 - frac(k) : frac(k),
+        set: (f) => { r.value = +r.min + (flip ? 1 - f : f) * (r.max - r.min); state.tune[k] = +r.value; drawPads(); }, live: true, // the pad relights once per frame for both axes
+        commit: () => 'live', text: () => inp.value + LIGHT_U[k] }; }
+    if (kind === 'surf') { const inp = document.querySelector(`[data-sin="${k}"]`); if (!inp) return null;
+      return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
+        get: () => (k === 'grain' && state.surf.style === 'none') ? 0 : state.surf[k],
+        set: (f) => { const s = state.surf; s[k] = cl01(f); if (k === 'grain' && s.style === 'none' && s.grain > 0.02) s.style = 'vdi'; syncSurf(); }, live: true,
+        commit: () => 'live', text: () => inp.value + '%' }; }
+    if (kind === 'fx') { const inp = document.querySelector(`[data-fin="${k}"]`); if (!inp) return null;
+      return { id, src: inp.closest('.fld'), label: tipOf(inp), icon: () => inp.closest('.fld').querySelector('svg').outerHTML,
+        get: () => state.fx[k] ?? 0, set: (f) => { state.fx[k] = cl01(f); syncFx(); }, commit: () => '', text: () => inp.value + '%' }; }
+    if (kind === 'tint') { const sw = document.querySelector(`[data-cin="${k}:pick"]`); if (!sw) return null; const name = k === 'bgTint' ? 'Background hue' : 'Set hue';
+      // a colour on one axis is its hue: the colour keeps its saturation and brightness (a grey or no colour picks up the last colour used)
+      return { id, src: sw.closest('.csw'), label: name, swatch: k,
+        icon: () => `<span class="ucsw${offOf(k) ? ' off' : ''}" style="--c:${state[k]}"><input type="color" value="${state[k]}" data-ucin="${k}" aria-label="${name}: pick a colour"></span>`, // a click opens the swatches, like the panel's
+        get: () => chsv[k].h / 360,
+        set: (f) => { const c = monoOf(k) ? { ...cmem[k] } : { ...chsv[k] }; c.h = Math.min(359.9, Math.max(0, f * 360)); chsv[k] = c; state[k] = hsvToHex(c); if (offOf(k)) state[k] = '#fefefe'; syncColor(); }, live: true,
+        commit: () => 'live', text: () => offOf(k) ? 'Off' : state[k].slice(1).toUpperCase() }; }
+    return null;
+  }
+  // which control an icon in the right-hand panel belongs to
+  function idOf(el) {
+    const csw = el.closest('.csw'); if (csw) { const k = csw.querySelector('input')?.dataset.cin?.split(':')[0]; return k ? 'tint:' + k : null; }
+    const svg = el.closest('svg'); if (!svg) return null; const host = svg.parentElement;
+    if (host.matches('.sl.ic')) { const r = host.querySelector('input[type=range]'); return r?.id ? 'r:' + r.id : null; }
+    if (host.matches('.padcol .fld')) { const i = host.querySelector('input'); if (!i) return null;
+      return i.dataset.in ? 'light:' + i.dataset.in : i.dataset.sin ? 'surf:' + i.dataset.sin : i.dataset.fin ? 'fx:' + i.dataset.fin : null; }
+    return null;
+  }
+  // four slots, two columns: X (left-right) and Y (up-down), two slots in each. Slot i sits in column i % 2: 0 X, 1 Y,
+  // 2 X, 3 Y. The one handle drives every slot in a column: the first filled one exactly (the dot shows it), the other
+  // keeps its own value and moves by the same amount, so two parameters on one axis travel together.
+  const NS = 4, axOf = (i) => i % 2, AXN = ['X', 'Y'];
+  let ids = Array(NS).fill(null); try { const v = JSON.parse(localStorage.getItem('upad:slots') || '[]'); if (Array.isArray(v)) ids = ids.map((_, i) => (typeof v[i] === 'string' && chan(v[i]) ? v[i] : null)); } catch {}
+  for (let i = 0; i < NS; i++) if (ids[i] && ids.indexOf(ids[i]) !== i) ids[i] = null; // one control, one slot
+  let C = ids.map((id) => id && chan(id));
+  const save = () => { try { localStorage.setItem('upad:slots', JSON.stringify(ids)); } catch {} };
+  const usable = (c) => !!c && !c.src?.closest('[hidden]'); // a slider hidden for this item stays in its slot, but the pad leaves it
+  const prim = (ax) => [ax, ax + 2].map((i) => C[i]).find(usable) || null; // the slot the dot shows on this axis
+  let shown = Array(NS).fill(''), dot = '';
+  function paintSlot(i, pop, c = C[i]) {
+    const s = slots[i];
+    s.classList.toggle('empty', !c); s.classList.toggle('idle', !!c && !usable(c));
+    s.querySelector('.uic').innerHTML = c ? c.icon() : '';
+    s.querySelector('.unm').textContent = c ? '' : panel.classList.contains('docked') ? 'Drag ' + AXN[axOf(i)] : 'Drag here'; // docked, the slots are one column: each says its axis
+    s.querySelector('.uval').textContent = c ? c.text() : '';
+    s.setAttribute('aria-label', AXN[axOf(i)] + ' slot ' + (i < 2 ? 1 : 2) + ': ' + (c ? c.label : 'empty'));
+    if (c) s.dataset.tip = c.label; else delete s.dataset.tip;
+    shown[i] = '';
+  }
+  function paint() { // value -> dot + readouts (cheap: runs every frame while the panel is open)
+    const sp = span(), f = [0, 1].map((a) => { const p = prim(a); return p ? cl01(ball.on ? ball.x[a] : p.get()) : 0.5; }); // while the ball moves it is drawn where it IS, unstepped
+    if (UP.classList.contains('none') !== !C.some(Boolean)) UP.classList.toggle('none');
+    const key = f.join(); if (key !== dot) { dot = key; const d = UP.querySelector("i"); d.style.left = PAD.lo + f[0] * sp + 'px'; d.style.top = PAD.lo + (1 - f[1]) * sp + 'px'; }
+    if (preview) return; // a swap is being previewed: the slots show the preview
+    for (let i = 0; i < NS; i++) { const c = C[i]; if (!c) continue; const t = c.text() + '|' + (c.swatch ? state[c.swatch] : '') + usable(c);
+      if (t !== shown[i]) { shown[i] = t; slots[i].querySelector('.uval').textContent = c.text(); slots[i].classList.toggle('idle', !usable(c)); if (c.swatch) { const w = slots[i].querySelector('.ucsw'), inp = w?.querySelector('input'); if (!w) slots[i].querySelector('.uic').innerHTML = c.icon(); else { w.style.setProperty('--c', state[c.swatch]); w.classList.toggle('off', offOf(c.swatch)); if (inp && document.activeElement !== inp) inp.value = state[c.swatch]; } } } } // updated in place: an open picker stays open
+    const vt = C.map((c, i) => `${AXN[axOf(i)]} ${c ? c.label + ' ' + c.text() : 'empty'}`).join(', '); if (UP.getAttribute('aria-valuetext') !== vt) UP.setAttribute('aria-valuetext', vt);
+  }
+  const loop = () => { if (document.documentElement.classList.contains('upad')) paint(); requestAnimationFrame(loop); };
+  let preview = null; // { from, to }: while an icon from a slot hovers another slot, the two show swapped
+  function place(i, id) { // put a control in slot i (null empties it); a control already in another slot leaves it
+    if (id) { const j = ids.indexOf(id); if (j >= 0 && j !== i) { ids[j] = null; C[j] = null; paintSlot(j); } }
+    ids[i] = id; C[i] = id ? chan(id) : null; paintSlot(i, !!id); save(); dot = ''; paint();
+  }
+  for (let i = 0; i < NS; i++) paintSlot(i);
+  grid(); new ResizeObserver(() => { grid(); dot = ''; }).observe(UP);
+  requestAnimationFrame(loop);
+
+  // the pad: x drives slot 1, y slot 2 (top = the slider's maximum); release commits, exactly like the slider would
+  const at = (e) => { const r = UP.getBoundingClientRect(), sp = span(); return [(e.clientX - r.left - PAD.lo) / sp, 1 - (e.clientY - r.top - PAD.lo) / sp]; };
+  // the control ball has a little weight: it follows the pointer on a critically damped spring (no overshoot, ~0.25 s to
+  // settle), and the values follow the BALL, once per frame. A burst of pointer events (120 Hz trackpads send two or
+  // three a frame) is one update, the two axes relight together, and the ease gives the preview the frames it needs.
+  // Letting go, the ball glides to where you left it and the exact render starts when it comes to rest.
+  const W = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 15; // spring rate (1/s): 0 = no weight, instant
+  const ball = { on: false, x: [0.5, 0.5], v: [0, 0], to: [0.5, 0.5], held: false, raf: 0, t: 0 };
+  const drive = (f) => { let live = false; for (let i = 0; i < NS; i++) { const c = C[i]; if (!usable(c)) continue; const a = axOf(i);
+      c.set(cl01(c === prim(a) ? f[a] : ball.base[i] + f[a] - ball.x0[a])); live ||= !!c.live; } if (live) liveDrag(); paint(); }; // the second slot on an axis moves by the same amount from where it was
+  const commit = () => { let live = false; for (const c of C) if (usable(c)) live = c.commit() === 'live' || live; if (live) liveRelease(); };
+  function roll(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - ball.t) / 1000)); ball.t = now;
+    for (const i of [0, 1]) { const d = ball.to[i] - ball.x[i]; if (!W) { ball.x[i] = ball.to[i]; ball.v[i] = 0; continue; }
+      ball.v[i] += (W * W * d - 2 * W * ball.v[i]) * dt; ball.x[i] += ball.v[i] * dt; } // semi-implicit Euler: stable at any frame rate
+    const rest = [0, 1].every((i) => Math.abs(ball.to[i] - ball.x[i]) < 0.0015 && Math.abs(ball.v[i]) < 0.02);
+    if (rest) ball.x = [...ball.to];
+    if (ball.x[0] !== ball.last?.[0] || ball.x[1] !== ball.last?.[1]) { ball.last = [...ball.x]; drive(ball.x); } // a still ball costs nothing
+    ticker();
+    if (rest && !ball.held) { ball.on = false; ball.raf = 0; dot = ''; paint(); ball.cq?.cancel(); ball.cq = afterLight(commit); return; } // at rest and let go: the light's fade gets going, then the exact render runs under it
+    ball.raf = requestAnimationFrame(roll);
+  }
+  // the ticker: a soft, warm tick each time the ball crosses a row or column of the matrix (every 15 px), so it ticks
+  // faster as you move faster and stops when the ball rests -- the time picker's detent, quieter and lower. Made with
+  // Web Audio on the spot (nothing to load); the speaker in the handle turns it off, remembered.
+  let actx = null, lastTick = 0, cell = null, sound = true; try { sound = localStorage.getItem('upad:sound') !== '0'; } catch {}
+  function tick(speed, vol = 1, after = 0) { // after: seconds from now, in the AUDIO clock (it keeps time while the page is busy)
+    if (!sound) return; const now = performance.now(); if (!after) { if (now - lastTick < 22) return; lastTick = now; } // at most ~45 a second
+    try { actx ||= new AudioContext(); if (actx.state === 'suspended') actx.resume();
+      const t = actx.currentTime + after, q = Math.min(1, speed), f = actx.createBiquadFilter(), g = actx.createGain();
+      f.type = 'lowpass'; f.frequency.value = 4200; f.Q.value = 0.5; // keeps the harmonics, no ring, no bright click
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.085 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038); // dry, with a short soft tail
+      f.connect(g).connect(actx.destination);
+      const k = panel.classList.contains('docked') ? 1 : 0.8409; // the big card ticks a minor third lower than the mini pad
+      const b0 = (329.63 + q * 20) * k, b1 = 246.94 * k; // a musical drop, E4 to the B3 a fourth below (barely higher when quick): easy on the ear // a warm fundamental with its 2nd and 3rd harmonics, softer each: one rounded tone, not a click
+      for (const [m, lvl] of [[1, 1], [2, 0.38], [3, 0.14], [6, 0.1]]) { const f0 = b0 * m, f1 = b1 * m; const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; // + a high overtone (~2 kHz) on top, for a little sparkle
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.03); og.gain.value = lvl; o.connect(og).connect(f); o.start(t); o.stop(t + 0.045); } } catch {}
+  }
+  // letting go of a moving ball: the ball stops (the value is what you see), but the ticks run down like a wheel
+  // coming to rest -- a few more, further apart and softer, scaled by how fast it was going
+  function tickTail(speed) { // like a train coming to a stop: it starts at the pace the handle had, and each gap grows
+    // by a steady factor (a smooth deceleration), quieter as it goes, until it is a slow, last few clicks
+    if (!sound || speed < 0.1) return; let iv = Math.min(0.12, Math.max(0.03, 1 / (speed * 40))), at = 0, vol = 0.8;
+    const ts = []; for (let i = 0, extra = 2; i < 16 && (iv < 0.5 || extra-- > 0); i++) { at += iv; ts.push([at, vol]); iv *= 1.24; vol *= 0.86; }
+    // the last, slowest clicks drop off: it never runs on long after the handle has stopped
+    const end = ts.length ? ts[ts.length - 1][0] : 0, cut = Math.min(end, 1.2); // the run-down is over ~1.2 s after the handle stops
+    ts.forEach(([t, v], i) => { if (t <= cut + 1e-6) tick(speed * 0.6 ** (i + 1), v, t); }); } // all scheduled now, in the audio clock
+  function ticker() { const sp = span(), px = ball.x[0] * sp, py = ball.x[1] * sp, c = [Math.round(px / STEP), Math.round(py / STEP)];
+    if (cell && (c[0] !== cell[0] || c[1] !== cell[1])) tick(Math.hypot(ball.v[0], ball.v[1]) / 3); cell = c; }
+  const sBtn = $('uSound'), syncSound = () => { sBtn.setAttribute('aria-pressed', String(sound)); sBtn.dataset.tip = sound ? 'Sound on' : 'Sound off'; sBtn.setAttribute('aria-label', sound ? 'Turn the pad sound off' : 'Turn the pad sound on');
+    sBtn.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4 3.5v-11L7 10z"/>${sound ? '<path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7.5a6.5 6.5 0 0 1 0 9"/>' : '<path d="M15.5 10l4 4M19.5 10l-4 4"/>'}</svg>`; };
+  sBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a handle drag
+  sBtn.onclick = () => { sound = !sound; try { localStorage.setItem('upad:sound', sound ? '1' : '0'); } catch {} syncSound(); if (sound) tick(0.3); }; syncSound();
+  const aim = (f, held) => { ball.to = f.map(cl01); ball.held = held; dotsGo(); ball.cq?.cancel(); // taken again before the render began: it waits for this release
+    if (!ball.on) { ball.on = true; ball.x = [0, 1].map((a) => { const p = prim(a); return p ? cl01(p.get()) : 0.5; }); ball.x0 = [...ball.x]; ball.base = C.map((c) => (usable(c) ? c.get() : 0)); ball.v = [0, 0]; ball.last = null; cell = null; }
+    if (!ball.raf) { ball.t = performance.now(); ball.raf = requestAnimationFrame(roll); } };
+  const cap = (fn, id) => { try { UP[fn](id); } catch {} };
+  UP.onpointerdown = (e) => { if (e.button > 0 || !C.some(usable)) return; e.preventDefault(); document.activeElement?.blur?.(); UP.focus({ preventScroll: true, focusVisible: false });
+    lockDrag(true); cap('setPointerCapture', e.pointerId); ball.down = [e.clientX, e.clientY]; ball.moved = false; aim(at(e), true); };
+  UP.onpointermove = (e) => { if (!UP.hasPointerCapture(e.pointerId)) return; if (ball.down && Math.hypot(e.clientX - ball.down[0], e.clientY - ball.down[1]) > 3) ball.moved = true; aim(at(e), true); };
+  UP.onpointerup = (e) => { if (UP.hasPointerCapture(e.pointerId)) cap('releasePointerCapture', e.pointerId); };
+  UP.onlostpointercapture = () => { lockDrag(false); if (!ball.on) return; if (ball.moved) { tickTail(Math.hypot(ball.v[0], ball.v[1]) / 3); ball.to = [...ball.x]; ball.v = [0, 0]; } ball.held = false; }; // let go after a drag: the ball stops where it is (what you see is what you get); after a tap it glides to the tapped point; then it commits
+  UP.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
+    const m = e.shiftKey ? 0.1 : 0.02, f = ball.on ? ball.to : [0, 1].map((a) => prim(a)?.get() ?? 0.5); aim([f[0] + d[0] * m, f[1] + d[1] * m], false); };
+
+  // drag an icon: from the right-hand panel into a slot, from one slot to the other (they swap), or out of a slot (it empties)
+  let pick = null;
+  const slotAt = (x, y) => slots.find((s) => { const r = s.getBoundingClientRect(); return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6; });
+  function start(e, id, from, srcEl, html) {
+    if (e.button > 0) return; e.preventDefault(); e.stopPropagation();
+    pick = { id, from, srcEl, html, x: e.clientX, y: e.clientY, on: false, pid: e.pointerId };
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (!document.documentElement.classList.contains('upad')) return;
+    const sl = e.target.closest?.('.uslot'); if (sl) { const i = +sl.dataset.slot; if (!C[i]) return;
+      // a colour's swatch is also its picker: grabbing it and moving picks the colour up (the swatch is the icon you
+      // carry); a plain click still opens the picker
+      if (e.target.closest('input')) { if (e.button > 0) return; pick = { id: ids[i], from: i, srcEl: sl, html: C[i].icon(), x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, soft: true }; return; }
+      start(e, ids[i], i, sl, C[i].icon()); return; } // a filled slot picks up anywhere
+    if (!e.target.closest?.('aside')) return;
+    const t = e.target.closest('.csw') || e.target.closest('svg'); if (!t) return;
+    const id = idOf(t); if (!id) return; const c = chan(id); if (!c) return;
+    // a colour swatch is also its picker: only a drag picks it up, a plain click still opens the swatches
+    if (t.matches('.csw')) { pick = { id, from: -1, srcEl: t, html: c.icon(), x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, soft: true }; return; }
+    start(e, id, -1, t, c.icon());
+  }, true);
+  addEventListener('pointermove', (e) => {
+    if (!pick || e.pointerId !== pick.pid) return;
+    if (!pick.on) { if (Math.hypot(e.clientX - pick.x, e.clientY - pick.y) < 4) return;
+      pick.on = true; const g = pick.ghost = document.createElement('div'); g.className = 'ughost'; g.innerHTML = pick.html; document.body.appendChild(g);
+      document.body.classList.add('icondrag'); lockDrag(true); hideTip?.();
+      if (pick.from >= 0) slots[pick.from].classList.add('from'); else pick.srcEl.classList.add('srcdrag'); }
+    e.preventDefault();
+    pick.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; // at its own size: the icon never grows or shrinks on the way
+    const s = slotAt(e.clientX, e.clientY); for (const o of slots) o.classList.toggle('over', o === s);
+    pick.ghost.classList.toggle('out', !s && pick.from >= 0);
+    if (pick.from >= 0) { const to = s && s !== slots[pick.from] ? +s.dataset.slot : -1; if (to !== (preview?.to ?? -1)) showPreview(pick.from, to); }
+  }, { passive: false });
+  // the swap preview: hovering a slot with an icon taken from another slot, the hovered slot's occupant slides over
+  // into the slot you took it from, and the hovered slot shows what you hold (dimmed: not yet placed). Move off and it
+  // slides back. Nothing changes until you let go.
+  function slide(el, fromRect) { const r = el.getBoundingClientRect(), dx = Math.round(fromRect.left - r.left), dy = Math.round(fromRect.top - r.top); if (!dx && !dy) return;
+    for (const k of el.children) { k.style.transition = 'none'; k.style.transform = `translate(${dx}px, ${dy}px)`; } void el.offsetWidth;
+    for (const k of el.children) { k.style.transition = 'transform var(--t-state) var(--e-state)'; k.style.transform = ''; } }
+  function showPreview(from, to) {
+    const old = preview; preview = to >= 0 ? { from, to } : null;
+    const rFrom = slots[from].getBoundingClientRect(), rTo = to >= 0 ? slots[to].getBoundingClientRect() : old ? slots[old.to].getBoundingClientRect() : null;
+    for (let k = 0; k < NS; k++) { paintSlot(k); slots[k].classList.remove('incoming'); }
+    if (old && !preview) { slots[from].classList.add('from'); if (C[old.to]) slide(slots[old.to], rFrom); return; } // back: the occupant slides home
+    if (!preview) { slots[from].classList.add('from'); return; }
+    if (old) { paintSlot(old.to); } // a different target: the previous one is back as it was
+    slots[from].classList.remove('from');
+    paintSlot(from, false, C[to]); if (C[to]) slide(slots[from], rTo); // the occupant moves over to where the icon came from
+    paintSlot(to, false, C[from]); slots[to].classList.add('incoming'); // and the held icon shows where it would land
+  }
+  const end = (e, cancel) => {
+    if (!pick || e.pointerId !== pick.pid) return; const p = pick; pick = null;
+    if (!p.on) return; // a plain click: nothing was dragged
+    const s = cancel ? null : slotAt(e.clientX, e.clientY);
+    p.ghost.remove(); document.body.classList.remove('icondrag'); lockDrag(false); p.srcEl.classList.remove('srcdrag');
+    for (const o of slots) o.classList.remove('over', 'from');
+    const pv = preview; preview = null; for (const o of slots) o.classList.remove('incoming');
+    if (s) { const i = +s.dataset.slot; if (p.from >= 0 && p.from !== i) { const other = ids[i]; ids[i] = p.id; C[i] = chan(p.id); ids[p.from] = other; C[p.from] = other ? chan(other) : null; paintSlot(i, !pv); paintSlot(p.from); save(); dot = ''; paint(); M.L?.wave(); } // the swap you saw is the swap you get
+      else if (p.from < 0) { place(i, p.id); M.L?.wave(); } else for (let k = 0; k < NS; k++) paintSlot(k); }
+    else if (p.from >= 0 && !cancel) { for (let k = 0; k < NS; k++) paintSlot(k); place(p.from, null); } // dragged out of its slot: the slot is empty again
+    else for (let k = 0; k < NS; k++) paintSlot(k);
+    // the click that follows a drag must not open the colour swatches or focus the slider
+    const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 0); // only the click this release makes
+  };
+  addEventListener('pointerup', (e) => end(e, false));
+  addEventListener('pointercancel', (e) => end(e, true));
+  // a colour swatch drag: its picker must not open when the pointer was dragged away
+  document.addEventListener('click', (e) => { if (e.target.closest?.('.csw') && pick?.on) e.preventDefault(); }, true);
+
+
+  // floating: the card sits over the render, at whole pixels. Dragged by its handle; within 24 px of the right-hand
+  // panel (or of its top) it snaps there, 8 px off. Where it was left is remembered; a snapped card follows the panel.
+  const GAP = 8, MAG = 24, aside = document.querySelector('aside'), handle = $('uHandle');
+  let pos = { snapX: true, snapY: true, x: 0, y: 0 }; try { Object.assign(pos, JSON.parse(localStorage.getItem('upad:pos') || '{}')); } catch {}
+  function bounds() { const m = document.querySelector('main').getBoundingClientRect(), a = aside.getBoundingClientRect();
+    return { l: Math.round(m.left) + GAP, t: Math.round(m.top) + GAP, r: Math.round(a.left) - GAP, b: Math.round(m.bottom) - GAP, sx: Math.round(a.left) - GAP - panel.offsetWidth, sy: Math.round(a.top) + GAP }; }
+  // stuck to the right-hand panel, the card is a mini pad (the size of the panel's own pads: 103 px, 7 x 7 dots, its
+  // slots stacked); pulled away from the panel it grows back into the big card. It is never inside the panel: it sits
+  // against its edge, over the render, like the big card does.
+  const MINI_OUT = 80; // px the pointer must travel left of the mini card before it lets go and grows (no flicker at the edge)
+  function setMini(on) { pos.mini = on; if (panel.classList.contains('docked') === on) return; panel.classList.toggle('docked', on); for (let k = 0; k < NS; k++) paintSlot(k); }
+  function put(x, y, snap) { const B0 = bounds(), w = panel.offsetWidth, h = panel.offsetHeight, by = B0.b - h; // by: resting on the bottom
+    const sx = Math.round(aside.getBoundingClientRect().left) - GAP - w;
+    if (snap) { pos.snapX = Math.abs(x - sx) <= MAG || (pos.mini && x > sx - MINI_OUT); pos.snapY = Math.abs(y - B0.sy) <= MAG ? true : Math.abs(y - by) <= MAG ? 'bottom' : false; }
+    if (pos.snapX) x = sx; if (pos.snapY === true) y = B0.sy; else if (pos.snapY === 'bottom') y = by;
+    x = Math.round(Math.min(Math.max(x, B0.l), B0.r - w)); y = Math.round(Math.min(Math.max(y, B0.t), Math.max(B0.t, by)));
+    const dp = devicePixelRatio || 1; x = Math.round(x * dp) / dp; y = Math.round(y * dp) / dp; // on whole DEVICE pixels, at any scale
+    // placed with left / top, not a transform: a transformed (or fixed) card is drawn in its own compositor layer, and
+    // on a Retina screen that resampled the matrix -- its dots came out softer than the panel pads'
+    pos.x = x; pos.y = y; panel.style.left = x + 'px'; panel.style.top = y + 'px'; panel.classList.add('placed'); }
+  // the size follows the stickiness: stuck = mini, free = big (re-placed so it stays against the panel / under the pointer)
+  function fitSize(px, py, g) { const want = !!pos.snapX; if (want === !!pos.mini) return false; const w0 = panel.offsetWidth; setMini(want); const w1 = panel.offsetWidth;
+    if (g) { g.dx = Math.max(12, Math.min(w1 - 12, g.dx * w1 / w0));
+      if (!want) { const sxB = Math.round(aside.getBoundingClientRect().left) - GAP - w1, x = Math.min(px - g.dx, sxB - MAG - 16); g.dx = px - x; } } // grown: clear of the snap zone, so it does not stick straight back
+    return true; }
+  const place0 = () => requestAnimationFrame(() => { put(pos.x, pos.y, false); if (fitSize()) put(pos.x, pos.y, false); });
+  setMini(!!pos.snapX);
+  addEventListener('resize', place0); new ResizeObserver(place0).observe(document.querySelector('main')); place0();
+  { let g = null; const savePos = () => { try { localStorage.setItem('upad:pos', JSON.stringify(pos)); } catch {} };
+    handle.addEventListener('pointerdown', (e) => { if (e.button > 0 || e.target.closest('button')) return; e.preventDefault();
+      g = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, id: e.pointerId }; handle.setPointerCapture(e.pointerId); panel.classList.add('moving'); lockDrag(true); hideTip?.(); });
+    handle.addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id) return;
+      put(e.clientX - g.dx, e.clientY - g.dy, true);
+      if (fitSize(e.clientX, e.clientY, g)) { put(e.clientX - g.dx, e.clientY - g.dy, false); if (pos.mini) { g.dx = e.clientX - pos.x; g.dy = e.clientY - pos.y; } } }); // just shrunk: it sits against the panel, and the pointer keeps hold where it is
+    const drop = () => { if (!g) return; g = null; panel.classList.remove('moving'); lockDrag(false); savePos(); };
+    handle.addEventListener('pointerup', drop); handle.addEventListener('lostpointercapture', drop);
+    handle.addEventListener('dblclick', () => { pos.snapX = pos.snapY = true; put(0, 0, false); if (fitSize()) put(0, 0, false); savePos(); }); } // double-click: back against the panel (mini)
+  // a colour in a slot: its swatch is a colour picker too, and it drives the panel's own picker (one pipeline, both in step)
+  for (const t of ['input', 'change']) panel.addEventListener(t, (e) => { const k = e.target.dataset?.ucin; if (!k) return;
+    const sw = document.querySelector(`[data-cin="${k}:pick"]`); sw.value = e.target.value; sw.dispatchEvent(new Event(t, { bubbles: true })); });
+  // ---------- every small pad in the right-hand panel feels the same as the universal pad: the handle has the same weight
+  // (it follows the pointer on the same spring and stops where it is on release), the dots round it light up and fade,
+  // and it ticks as it crosses the matrix. Done as a layer in front of each pad's own handlers: the pad still does
+  // exactly what it did, it is just fed the ball's eased position instead of the raw pointer.
+  const fake = new WeakSet(), FEEL = { el: null, pid: 0, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, raf: 0, t: 0, cell: null };
+  const send = (el, type, x, y, src) => { const e = new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: src.pointerId, pointerType: src.pointerType, isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: 1 }); fake.add(e); el.dispatchEvent(e); };
+  const ballAt = (el) => { const r = el.querySelector('i').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const lit = new Map(); // pad -> { L, w, run, px, py }
+  function litOf(el) { const w = el.clientWidth, h = el.clientHeight; let P = lit.get(el); if (P && P.w === w && P.h === h) return P;
+    const sx = Math.floor((w - 12) / 6), sy = Math.floor((h - 12) / 6), pts = []; for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) pts.push([PAD.lo + i * sx, PAD.lo + j * sy]);
+    P = { L: lights(el, pts), pts, w, h, run: 0, px: null, py: null }; lit.set(el, P); return P; }
+  function litTick(el) { // while its handle moves: light the dots along the path (the fade itself runs on the compositor)
+    const P = litOf(el); if (FEEL.el !== el || !P.w) { P.px = P.py = null; return (P.run = 0); }
+    const r = el.getBoundingClientRect(), [bxC, byC] = ballAt(el), bx = bxC - r.left, by = byC - r.top, px = P.px ?? bx, py = P.py ?? by, mx = bx - px, my = by - py, sl = mx * mx + my * my; P.px = bx; P.py = by;
+    if (sl > 0.25) P.pts.forEach(([x0, y0], k) => { const u = Math.max(0, Math.min(1, ((x0 - px) * mx + (y0 - py) * my) / sl)), d = Math.hypot(x0 - (px + u * mx), y0 - (py + u * my)); if (d < 48) P.L.hit(k, streak(d)); const l = ahead(x0, y0, bx, by, mx, my); if (l) P.L.hit(k, l); });
+    P.run = requestAnimationFrame(() => litTick(el));
+  }
+  const litGo = (el) => { const P = litOf(el); if (!P.run && W) P.run = requestAnimationFrame(() => litTick(el)); };
+  function feelRoll(now) {
+    const F = FEEL; if (!F.el) return (F.raf = 0); const dt = Math.min(0.05, Math.max(0.001, (now - F.t) / 1000)); F.t = now;
+    F.vx += (W * W * (F.tx - F.x) - 2 * W * F.vx) * dt; F.x += F.vx * dt; F.vy += (W * W * (F.ty - F.y) - 2 * W * F.vy) * dt; F.y += F.vy * dt;
+    send(F.el, 'pointermove', F.x, F.y, F.src);
+    const sx = Math.floor((F.el.clientWidth - 12) / 6) || 15, r = F.el.getBoundingClientRect(), cell = [Math.round((F.x - r.left) / sx), Math.round((F.y - r.top) / sx)];
+    F.cell = cell; // the panel's small pads are silent: only the universal pad ticks
+    F.raf = requestAnimationFrame(feelRoll);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('aside .pad'); if (!el || fake.has(e) || e.button > 0 || !W) return;
+    if (heldRel) { heldRel.t.cancel(); heldRel = null; }
+    e.stopImmediatePropagation(); e.preventDefault(); const [x, y] = ballAt(el); // the pad takes hold where its handle IS: no jump
+    Object.assign(FEEL, { el, pid: e.pointerId, src: e, x, y, vx: 0, vy: 0, tx: e.clientX, ty: e.clientY, t: performance.now(), cell: null, dx: e.clientX, dy: e.clientY, moved: false });
+    send(el, 'pointerdown', x, y, e); litGo(el); if (!FEEL.raf) FEEL.raf = requestAnimationFrame(feelRoll);
+  }, true);
+  document.addEventListener('pointermove', (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; e.stopImmediatePropagation(); FEEL.tx = e.clientX; FEEL.ty = e.clientY; if (Math.hypot(e.clientX - FEEL.dx, e.clientY - FEEL.dy) > 3) FEEL.moved = true; }, true);
+  // a small pad commits in its own 'lostpointercapture'; after a drag, hold that until the light has faded (the page
+  // stays responsive: the drag lock is lifted at once)
+  let heldRel = null;
+  document.addEventListener('lostpointercapture', (e) => { const el = e.target.closest?.('aside .pad'); if (!el || fake.has(e) || !FEEL.relMoved || FEEL.relEl !== el) return;
+    e.stopImmediatePropagation(); lockDrag(false); FEEL.relEl = null; heldRel?.t.cancel();
+    heldRel = { el, t: afterLight(() => { heldRel = null; const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }) }; }, true);
+  const feelEnd = (e) => { if (!FEEL.el || fake.has(e) || e.pointerId !== FEEL.pid) return; cancelAnimationFrame(FEEL.raf); FEEL.raf = 0; const el = FEEL.el, tap = !FEEL.moved && e.type === 'pointerup'; FEEL.el = null; FEEL.relEl = el; FEEL.relMoved = !tap;
+    // let go after a drag: the handle stays where it is and the pad's own release commits it. A tap: the value goes to
+    // the tapped point, as it always did (the pad takes it, then commits)
+    if (tap) setTimeout(() => { send(el, 'pointerdown', FEEL.tx, FEEL.ty, FEEL.src); const l = new Event('lostpointercapture'); fake.add(l); el.dispatchEvent(l); }, 0); };
+  document.addEventListener('pointerup', feelEnd, true); document.addEventListener('pointercancel', feelEnd, true);
+  // the universal pad's ball uses the same dot light (its canvas) and tick; nothing more to share
+  // show / hide the panel (remembered); the frame refits to the space left
+  const btn = $('upadBtn'), setOpen = (on) => { document.documentElement.classList.toggle('upad', on); btn.setAttribute('aria-pressed', String(on)); try { localStorage.setItem('upad:open', on ? '1' : '0'); } catch {} if (on) { place0(); grid(); dot = ''; } };
+  btn.onclick = () => setOpen(!document.documentElement.classList.contains('upad'));
+  btn.setAttribute('aria-pressed', String(document.documentElement.classList.contains('upad')));
 }

@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en" class="boot">
+<script>try { if (localStorage.getItem('upad:open') !== '0') document.documentElement.classList.add('upad'); } catch { document.documentElement.classList.add('upad'); }</script>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -238,6 +239,69 @@
   .pad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; } /* the slider thumb, exactly */
   .pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+
+  /* ---------- universal pad: a floating card over the render (it takes no layout space). Drag it by its handle; near the
+     right-hand panel it snaps to it. One big XY pad with the SAME dot matrix as the panel's pads (15 px apart, just more
+     dots) and two slots; drag any slider's icon from the panel into a slot and the pad drives that value, both ways ---------- */
+  html:not(.upad) #upanel { display: none; }
+  .upanel { position: absolute; z-index: 20; left: 0; top: 0; width: 288px; padding: 0 11px 11px; border-radius: 19px; background: #0b0b0c; box-shadow: 0 12px 32px -8px rgba(0,0,0,.6); visibility: hidden; } /* placed (whole pixels) by app.js, then shown */
+  .upanel.placed { visibility: visible; }
+  .ulit { position: absolute; inset: 0; pointer-events: none; } .ulit b { position: absolute; width: 5px; height: 5px; transform: scale(.2); } /* lit dots: opacity + scale only, so the compositor runs the fade */
+  .ulit b span { position: absolute; inset: 0; border-radius: 50%; opacity: 0; } .ulit .lt { background: rgb(0, 255, 204); box-shadow: 0 0 2px rgb(0, 255, 204); } .ulit .lb { background: rgb(61, 139, 255); } /* a saturated, shiny neon turquoise over the matrix blue */
+  .pad i, .xpad i { z-index: 1; }
+  html.boot #upanel { opacity: 0; } html.boot.ready #upanel { opacity: 1; transition: opacity .175s var(--e-in) .225s; } /* fades in with the render */
+  .uhandle { position: relative; display: flex; align-items: flex-start; height: 25px; margin: 0 -11px; padding: 0 19px; cursor: grab; touch-action: none; }
+  .uhandle::before { content: ""; position: absolute; left: 128px; top: 6px; width: 32px; height: 4px; border-radius: 2px; background: var(--line-2); } /* the grip: centred on the 288 card */
+  .uhandle h2 { margin: 5px 0 0; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--fg-3); letter-spacing: .01em; }
+  .upanel.moving, .upanel.moving .uhandle { cursor: grabbing; }
+  .uhandle .usound { margin: 2px 0 0 auto; width: 22px; height: 22px; color: var(--fg-3); cursor: pointer; } .uhandle .usound svg { width: 16px; height: 16px; } .uhandle .usound:hover { color: var(--fg-2); } /* the pad's sound: quiet, in the handle */
+  .ucard { display: grid; gap: 8px; }
+  /* stuck to the right-hand panel: a mini pad like the panel's own (a 103 px pad, 7 x 7 dots 15 px apart, the same
+     card), its four slots stacked under it */
+  .upanel.docked { width: 125px; } /* stuck to the panel: the mini pad */
+  .upanel.docked .uhandle { height: 22px; padding: 0 11px; } .upanel.docked .uhandle::before { left: 46px; } .upanel.docked .uhandle h2 { visibility: hidden; } /* mini: no title, just the grip (and the sound button) */
+  .upanel.docked .xpad { width: 103px; height: 103px; margin: 0 0 4px; }
+  .upanel.docked .xpad .uhint { padding: 0 8px; font-size: 11px; line-height: 14px; }
+  .upanel.docked .uslots { grid-template-columns: 103px; gap: 8px; } .upanel.docked .uslot[data-slot="2"] { order: 1; } .upanel.docked .uslot[data-slot="1"] { order: 2; } .upanel.docked .uslot[data-slot="3"] { order: 3; } /* mini: grouped by axis, X, X, then Y, Y */ .upanel.docked .uslots .uax { display: none; }
+  .upanel.docked .uslot { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px; } .upanel.docked .uslot .unm { font-size: 11px; }
+  .xpad { position: relative; width: 238px; height: 238px; margin: 0 auto 17px; /* 17 + the 8 gap = 25 under the matrix, as at its sides (11 + 14) and top (the 25 px handle) */ background: transparent center / 100% 100% no-repeat; cursor: grab; touch-action: none; } /* 13 + 15 x 15: sixteen dots a side, 15 px apart, as on the panel's pads */
+  .xpad i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
+  .xpad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .xpad.none i { display: none; } .xpad.none { cursor: default; }
+  .xpad .uhint { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 44px; text-align: center; color: var(--fg-3); pointer-events: none; }
+  .xpad:not(.none) .uhint { display: none; }
+  /* the slots: two columns, X (left-right) and Y (up-down), two slots each; compact like the panel pads' fields:
+     icon | value (the name is the tooltip). 129 + 8 + 129 = the card's 266 */
+  .uslots { display: grid; grid-template-columns: 129px 129px; gap: 8px; }
+  .uslots .uax { height: 12px; margin: 0 0 -2px 8px; font-size: 11px; line-height: 12px; font-weight: 500; color: var(--fg-3); }
+  .uslot.incoming .uic, .uslot.incoming .uval { opacity: .45; } /* what you hold, shown where it would land */
+  .uslot { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--raise); color: var(--fg-2); transition: background-color var(--t-hover) var(--e-state); } /* the panel's fields: icon | name | value */
+  .uslot .uic { width: 18px; height: 18px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+  .uslot .uic svg { width: 18px; height: 18px; color: var(--fg-2); }
+  .uslot .unm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); padding-left: 4px; }
+  .uslot:not(.empty) { cursor: grab; } .uslot:not(.empty) .unm { padding: 0; }
+  .uslot .uval { color: var(--fg); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .uslot.empty .uic { cursor: default; }
+  .uslot.empty .unm, .uslot.empty .uval { color: var(--fg-3); } /* an empty slot reads like a field's placeholder */
+  .uslot.empty .uic::before { content: ""; width: 14px; height: 14px; border-radius: 3px; background: #0b0b0c; } /* an empty box where the icon will go */
+  .uslot.idle .unm, .uslot.idle .uval, .uslot.idle .uic { opacity: .45; } /* the slider is hidden for this item: the slot keeps it, the pad leaves it */
+  body.icondrag .uslot.over { background: var(--accent-tint); } /* the slot under the icon: a fill, never a stroke */
+  body.icondrag .uslot.over .unm { color: var(--fg); }
+  .uslot.from .uic { opacity: .25; }
+  .ucsw { width: 16px; height: 16px; border-radius: 2px; background: var(--c, #fff); }
+  .ucsw.off { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3); } /* the same swatch as the panel's, same size, at every step of a drag */
+  .ucsw { position: relative; cursor: pointer; } .ucsw input { position: absolute; left: -5px; top: -5px; width: 24px; height: 24px; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; } /* 24 px hit area, like the panel's swatches */
+  .ucsw:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* every slider's icon in the right-hand panel can be picked up: an open hand on hover */
+  :is(.sl.ic > svg, .padcol .fld > svg) { cursor: grab; }
+  .ughost { position: fixed; z-index: 1100; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: grid; place-items: center; border-radius: 9px; background: var(--raise-2); color: var(--fg); box-shadow: 0 10px 24px -6px rgba(0,0,0,.6); pointer-events: none; }
+  .ughost svg { width: 18px; height: 18px; }
+  .ughost.out { opacity: .55; } /* off every slot: letting go here leaves the slot empty */
+  .srcdrag { opacity: .35; }
+  #upadBtn[aria-pressed="true"] { color: var(--fg); background: var(--raise-2); }
+  @media (max-width: 900px) { #upanel, #upadBtn { display: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .uslot.pop .uic { animation: none; } }
+
   [hidden] { display: none !important; }
 
   /* panel: scrolling accordion body (size + export live in the top bar) */
@@ -304,7 +368,6 @@
 
   .sl.ic { grid-template-columns: 18px 1fr 40px; } /* value column: fits the widest readout (+100) with its padding */ .sl.ic svg { color: var(--fg-2); }
 
-  .texsz { display: grid; grid-template-columns: 18px 1fr 18px; align-items: center; gap: 10px; height: 28px; margin-top: 14px; color: var(--fg-2); }
 
   /* format bar (top), backdrop row with colour wells, icon chips, accordion rhythm, the export action */
   .fmtpill.seg { position: absolute; z-index: 2; top: 10px; left: 10px; align-items: center; height: 28px; padding: 2px; gap: 2px; line-height: normal; background: rgba(10,10,11,.72); backdrop-filter: blur(8px); border-radius: 14px; }
@@ -491,6 +554,7 @@
     <div class="status" id="status" aria-live="polite"></div>
     <div class="out">
       <span id="log" aria-live="polite"></span><div class="savetoast" id="saveToast" role="status" aria-live="polite" hidden><span class="st-thumb" id="stThumb" aria-hidden="true"></span><div class="st-txt"><b>Saved</b><span id="stName"></span><span id="stWhere"></span></div><button class="iconbtn" id="stShow" type="button" aria-label="Show in Finder" data-tip="Show in Finder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></button><button class="iconbtn" id="stClose" type="button" aria-label="Dismiss" data-tip="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
+      <button class="iconbtn" id="upadBtn" type="button" aria-pressed="true" aria-controls="upanel" aria-label="Universal pad" data-tip="Universal pad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="14.5" cy="9.5" r="1.6" fill="currentColor" stroke="none"/></svg></button>
       <button class="iconbtn save" id="saveBtn" type="button" aria-label="Save look" data-tip="Save look"></button>
       <div class="seg" id="quality" role="group" aria-label="Size"></div>
       <button class="go" id="export" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</button>
@@ -629,11 +693,9 @@
           </div>
         </div>
       </dialog>
-      <div class="texsz" id="texSizeWrap" data-tip="Texture size: Big">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="6" height="6" rx="1"/><rect x="13" y="5" width="6" height="6" rx="1"/><rect x="5" y="13" width="6" height="6" rx="1"/><rect x="13" y="13" width="6" height="6" rx="1"/></svg>
-        <input type="range" id="texSize" min="0" max="2" step="1" value="2" aria-label="Texture size" aria-valuetext="Big">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
-      </div>
+      <div class="sub">Texture size</div>
+      <div class="chips" id="texSizeWrap" role="group" aria-label="Texture size"></div>
+      <input type="range" id="texSize" min="0" max="2" step="1" value="2" aria-label="Texture size" hidden>
       <div class="sub">Detail</div>
       <div class="chips" id="grain" role="group" aria-label="Grain style"></div>
       <div class="pads surfpads">
@@ -668,8 +730,8 @@
       <div class="pads">
         <div class="padcol">
           <div class="pad" id="lightPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Light direction: left-right is angle, up-down is height"><i></i></div>
-          <label class="fld" data-tip="Angle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M4 19 16 6"/><path d="M10 19A6 6 0 0 0 8.07 14.59"/></svg><input type="number" data-in="turn" placeholder="Angle" aria-label="Light angle in degrees, -70 to 70"><i>°</i></label>
-          <label class="fld" data-tip="Height"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><circle cx="9" cy="13" r="3"/><path d="M17 17V6M14.5 8.5 17 6l2.5 2.5"/></svg><input type="number" data-in="height" placeholder="Height" aria-label="Light height above the horizon in degrees, 15 to 85"><i>°</i></label>
+          <label class="fld" data-tip="Angle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M4 19 16 6"/><path d="M10 19A6 6 0 0 0 8.07 14.59"/></svg><input type="number" data-in="turn" placeholder="Angle" aria-label="Light angle in degrees, -180 to 180"><i>°</i></label>
+          <label class="fld" data-tip="Height"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><circle cx="9" cy="13" r="3"/><path d="M17 17V6M14.5 8.5 17 6l2.5 2.5"/></svg><input type="number" data-in="height" placeholder="Height" aria-label="Light height above the horizon in degrees, 5 to 88"><i>°</i></label>
         </div>
         <div class="padcol">
           <div class="pad" id="softPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Light quality: left-right is softness, up-down is fill"><i></i></div>
@@ -693,6 +755,8 @@
       <label class="sl ic" data-tip="Vignette"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><ellipse cx="12" cy="12" rx="6" ry="4.2"/></svg><input type="range" class="bipolar" id="l-vig" aria-label="Vignette"><output></output></label>
       <label class="sl ic" data-tip="Aberration"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="12" r="5.5"/><circle cx="13.5" cy="12" r="5.5" opacity=".55"/></svg><input type="range" id="l-ca" aria-label="Aberration"><output></output></label>
       <label class="sl ic" data-tip="Diffusion"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5" opacity=".55"/><circle cx="12" cy="12" r="9" opacity=".25"/></svg><input type="range" id="fx-diff" min="0" max="1" step="0.01" value="0" aria-label="Diffusion"><output></output></label>
+      <label class="sl ic" data-tip="Polarizer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8.2 7.4 16.6 15.8M6.4 11.2 12.8 17.6M11.2 6.4 17.6 12.8"/></svg><input type="range" id="l-pol" min="0" max="1" step="0.05" value="0" aria-label="Polarizer"><output></output></label>
+      <label class="sl ic" data-tip="Infrared"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M7 15c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0M7 10.5c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0"/></svg><input type="range" id="l-ir" min="0" max="1" step="0.05" value="0" aria-label="Infrared"><output></output></label>
       <div class="linked">
         <label class="sl ic" data-tip="Distortion"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5c5 2 11 2 16 0M4 19c5-2 11-2 16 0M5 4c-2 5-2 11 0 16M19 4c2 5 2 11 0 16"/></svg><input type="range" class="bipolar" id="l-dist" aria-label="Distortion"><output></output></label>
         <label class="switch keep sub" id="keepRow"><span>Exclude object</span><input type="checkbox" role="switch" id="l-keep"></label>
@@ -732,6 +796,19 @@
    </div>
   </aside>
 </div>
+<section class="upanel" id="upanel" aria-label="Universal pad">
+  <div class="uhandle" id="uHandle"><h2 data-tip="Drag to move">Universal pad</h2><button class="iconbtn usound" id="uSound" type="button" aria-pressed="true"></button></div>
+  <div class="ucard">
+    <div class="xpad none" id="uPad" role="slider" aria-roledescription="2D slider" tabindex="0" aria-label="Universal pad: drag slider icons into the slots below"><i></i><span class="uhint">Drag a slider’s icon from the panel into a slot below</span></div>
+    <div class="uslots">
+      <span class="uax">X</span><span class="uax">Y</span>
+      <div class="uslot empty" data-slot="0"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+      <div class="uslot empty" data-slot="1"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+      <div class="uslot empty" data-slot="2"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+      <div class="uslot empty" data-slot="3"><span class="uic"></span><span class="unm">Drag here</span><span class="uval"></span></div>
+    </div>
+  </div>
+</section>
 <div id="tip" role="tooltip" aria-hidden="true"></div>
 <div class="loupe" id="loupe" aria-hidden="true"><canvas width="280" height="280"></canvas></div>
 <div class="skel" aria-hidden="true">

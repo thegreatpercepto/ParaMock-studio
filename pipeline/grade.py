@@ -109,14 +109,14 @@ def _split_tone(rgb, saturation=None):
                                                          # surface its warm-green cast would mix toward grey
 
 
-def _art(linear_rgb, mask, peak=1.0):
+def _art(linear_rgb, mask, peak=1.0, seen=None):
     """The design where it is visible: auto white point from its brightest pixels, a soft
     shoulder that reaches 1.0, blacks lifted just off black, colour kept, no split tone."""
     m = mask > 0.85  # white point from the design alone (0.6 = a reflection over it)
     lum = linear_rgb.max(-1)  # brightest channel: nothing may clip
     wp = np.percentile(lum[m], ART["white_percentile"]) if m.sum() > 64 else 1.0
     k = float(np.clip(peak / max(wp, 1e-5), 1 / ART["max_gain"], ART["max_gain"]))
-    a = _srgb_encode(linear_rgb * k)
+    a = _srgb_encode((linear_rgb if seen is None else seen) * k)  # seen: the design through a filter (same exposure)
     s, K = ART["shoulder"], 2.0
     # shoulder. Colours: on the brightest channel, one scale for all three (hue holds). Near-white highlights (glare,
     # lens fringes): per channel, so an over-bright channel clips to white instead of tinting it (same as the preview)
@@ -159,12 +159,25 @@ def grain_field(h, w, seed, size=None, rough=0.0):
     return out
 
 
-def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0):
+IRZ = _G.get("ir_zwb3")  # Camera > Infrared: the ZWB3 filter on a full-spectrum camera, as 3x3 matrices (pipeline/zwb3.py)
+
+
+def ir_mix(c, k, which="scene"):
+    """Camera > Infrared filter on linear RGB: the camera's view through a ZWB3 (UG5-type) filter, from the spectra
+    (pipeline/zwb3.py), mixed in by k. 'scene' for reflected light, 'screen' for the design's own emitted light (it
+    has no infrared: it goes dark). Same maths as the preview's irMix()."""
+    if not k or not IRZ:
+        return c
+    M = np.array(IRZ[which], np.float32)
+    return c * (1 - k) + (c @ M.T) * k
+
+
+def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0, ir=0.0):
     """linear float RGB (h,w,3) -> graded sRGB uint8. grain/bloom are 0..1 multipliers
     only for the 'quiet' variants; keep 1.0 for everything else. art_mask (h,w) in [0,1]
     marks where the design is visible; there the artwork curve replaces the house grade."""
     h, w, _ = linear_rgb.shape
-    disp = _srgb_encode(linear_rgb * EXPOSURE)
+    disp = _srgb_encode(ir_mix(linear_rgb, ir) * EXPOSURE)  # the design (art_mask) keeps its own colours: _art reads linear_rgb as it was
 
     if bloom > 0:
         l = disp @ LUMA
@@ -178,7 +191,7 @@ def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=N
     gmask = 1.0
     if art_mask is not None and art_mask.max() > 0.5:
         m = np.clip(art_mask / 0.55, 0, 1)[..., None]  # 0.6 (reflection) grades as design too
-        disp = disp * (1 - m) + _art(linear_rgb, art_mask, art_peak) * m
+        disp = disp * (1 - m) + _art(linear_rgb, art_mask, art_peak, ir_mix(linear_rgb, ir, "screen") if ir else None) * m
         gmask = (1 - m[..., 0]) + m[..., 0] * ART["grain"]
 
     if grain > 0:
@@ -190,10 +203,10 @@ def finish(linear_rgb, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=N
     return (np.clip(disp, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
-def finish_rgba(linear_rgba, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0):
+def finish_rgba(linear_rgba, seed=7, grain=1.0, bloom=1.0, saturation=None, art_mask=None, art_peak=1.0, grain_size=None, grain_rough=0.0, ir=0.0):
     """Premultiplied linear RGBA (cutout renders) -> straight-alpha sRGB RGBA uint8.
     Grade is identical to finish(); alpha passes through untouched."""
     a = np.clip(linear_rgba[..., 3:4], 0, 1)
     rgb = np.where(a > 1e-4, linear_rgba[..., :3] / np.maximum(a, 1e-4), 0)
-    out = finish(rgb, seed=seed, grain=grain, bloom=bloom, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough)
+    out = finish(rgb, seed=seed, grain=grain, bloom=bloom, saturation=saturation, art_mask=art_mask, art_peak=art_peak, grain_size=grain_size, grain_rough=grain_rough, ir=ir)
     return np.concatenate([out, (a * 255 + 0.5).astype(np.uint8)], -1)

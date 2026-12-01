@@ -48,6 +48,19 @@ saturation and brightness in the Color panel.
   </tr>
 </table>
 
+### Universal pad
+
+A larger square pad floats over the render, as wide as the right-hand panel, with the same dot grid as the panel's pads
+(more dots, same spacing) and four slots under it in two columns, X (left-right) and Y (up-down). Drag it by its handle anywhere over the render;
+near the right-hand panel it snaps against it (double-click the handle to send it back). Stuck to the
+right-hand panel it shrinks to a mini pad, the size of the panel's own pads, with its slots stacked under it; pull it
+away and it grows back into the big card.
+Drag the icon of any slider in the panel (Position, Scene size, Grain, Gloss, Light, Camera) or a colour
+swatch into a slot, and the pad drives that value. The panel follows the pad and the pad follows the panel. Two parameters in one
+column move together, each from where it was. Drag a slotted icon over another slot and the two trade places as you
+hold it (they settle only when you let go), or drag it out of the pad to empty its slot. A colour in a slot moves along its hue. The
+pad button in the top bar shows or hides the panel, and the slots are remembered in this browser.
+
 ### Looks
 
 <img src="docs/screenshots/ui-looks.jpg" alt="The Looks panel open beside the studio, with a grid of look thumbnails">
@@ -69,7 +82,12 @@ One click loads a copy, so your edits never change the look itself. Save what yo
 and gloss on a pad, and how worn it looks (dust, scratches, smudges). Add your own surfaces from a photo with the + tile.
 
 **Camera:** lenses from 18 to 200 mm, depth of field with a focus point you pick in the scene, film grain (amount, size
-and roughness), vignette, colour fringing, diffusion and lens distortion.
+and roughness), vignette, colour fringing, diffusion, a polarizer, an infrared filter and lens distortion. The polarizer takes the glare off
+glass, lacquer, plastic and paint (not metal, and not the design on the screen), as a real circular polarizer does. The
+infrared filter is a ZWB3 (Schott UG5-type) filter on a full-spectrum camera, computed from the glass's measured
+transmission, a 5500 K light, a bare-silicon sensor and each surface's colour extended into UV and infrared
+(`pipeline/zwb3.py`): reds and warm dyes go pale, blues go dark, and the screen, which gives off no infrared, shows only
+the filter's blue leak.
 
 ### Saved views
 
